@@ -14,14 +14,14 @@ import { GoalPace, GoalStats } from "./goal-details";
 import { GoalProgressBar } from "./goal-progress-bar";
 
 const TRIGGER =
-  "flex h-11 min-w-0 shrink-0 items-center gap-2 rounded-xl px-2 whitespace-nowrap text-[#13274f] transition-colors hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-popup-open:bg-blue-50 dark:text-blue-100 dark:hover:bg-blue-950/50 dark:data-popup-open:bg-blue-950/50";
+  "flex h-11 min-w-0 shrink-0 items-center gap-2 rounded-xl px-2 whitespace-nowrap text-[#13274f] bombero:text-red-800 transition-colors hover:bg-blue-50 bombero:hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-popup-open:bg-blue-50 bombero:data-popup-open:bg-red-50 dark:text-blue-100 dark:hover:bg-blue-950/50 dark:data-popup-open:bg-blue-950/50";
 
 // The bar with the rocket and the moon, sized for the 56px header.
 // Phones get a compact chip (rocket + %) instead; the details open on tap.
 function HeaderBar({ percent, mood }: Pick<GoalProgress, "percent" | "mood">) {
   return (
     <>
-      <span className="flex items-center rounded-full border border-blue-200 bg-blue-50/80 px-1.5 py-0.5 sm:hidden dark:border-blue-900 dark:bg-blue-950/40">
+      <span className="flex items-center rounded-full border border-blue-200 bombero:border-red-200 bg-blue-50/80 bombero:bg-red-50/80 px-1.5 py-0.5 sm:hidden dark:border-blue-900 dark:bg-blue-950/40">
         <RocketMascot mood={mood} className="h-7 w-7 text-lg" />
       </span>
       <GoalProgressBar
@@ -81,12 +81,12 @@ export function GoalHeaderButton({ progress }: { progress: GoalProgress }) {
             <span
               className={cn(
                 "text-sm font-bold tabular-nums",
-                reached && "text-blue-700 dark:text-blue-300",
+                reached && "text-blue-700 bombero:text-red-700 dark:text-blue-300",
               )}
             >
               {formatPercent(progress.percent)}
             </span>
-            <span className="hidden text-[0.7rem] text-[#13274f]/70 tabular-nums xl:inline dark:text-blue-200/80">
+            <span className="hidden text-[0.7rem] text-[#13274f]/70 bombero:text-red-900/70 tabular-nums xl:inline dark:text-blue-200/80">
               {formatSoles(progress.revenue)}
             </span>
           </span>

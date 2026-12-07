@@ -7,6 +7,7 @@ import { AttendanceProvider } from "@/components/attendance/attendance-provider"
 import { initialAttendance } from "@/components/attendance/initial-state";
 import { AppFooter } from "@/components/layout/app-footer";
 import { AreaLinks } from "@/components/layout/area-links";
+import { FireModeToggle } from "@/components/layout/fire-mode-toggle";
 import { LogoutButton } from "@/components/layout/logout-button";
 import { CloseShiftButton } from "@/components/pos/close-shift-button";
 import { getCashierGoalProgressUseCase } from "@/application/use-cases/goals/goal-progress";
@@ -57,6 +58,7 @@ export default async function CashierLayout({
             </span>
             {/* Shown only while a shift is open at the till. */}
             <CloseShiftButton />
+            <FireModeToggle />
             <LogoutButton />
           </div>
         </header>

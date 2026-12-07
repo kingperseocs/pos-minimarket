@@ -6,6 +6,7 @@ import { AttendanceProvider } from "@/components/attendance/attendance-provider"
 import { initialAttendance } from "@/components/attendance/initial-state";
 import { AppFooter } from "@/components/layout/app-footer";
 import { AreaLinks } from "@/components/layout/area-links";
+import { FireModeToggle } from "@/components/layout/fire-mode-toggle";
 import { LogoutButton } from "@/components/layout/logout-button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { requirePagePermission } from "@/infrastructure/auth/guards";
@@ -43,6 +44,7 @@ export default async function WarehouseLayout({
                 <UserRoundIcon className="size-4" aria-hidden />
                 {user.name}
               </span>
+              <FireModeToggle />
               <LogoutButton />
             </div>
           </header>

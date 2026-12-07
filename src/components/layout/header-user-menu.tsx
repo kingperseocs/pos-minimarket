@@ -1,12 +1,18 @@
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Separator } from "@/components/ui/separator";
 import { initials } from "@/lib/initials";
+import { FireModeToggle } from "./fire-mode-toggle";
 import { LogoutButton } from "./logout-button";
+import { NotificationsBell } from "./notifications-bell";
 
-// Who is logged in, top-right of the admin header (name and role, then the
-// way out). On phones only the avatar and the button.
+// Top-right of the admin header: the notifications bell, then who is logged
+// in (name and role), the "modo bombero" flame and the way out. On phones
+// only the icons, the avatar and the button.
 export function HeaderUserMenu({ userName }: { userName: string }) {
   return (
     <div className="flex shrink-0 items-center gap-2.5">
+      <NotificationsBell />
+      <Separator orientation="vertical" className="data-[orientation=vertical]:h-6" />
       <Avatar size="sm" className="ring-2 ring-primary/15">
         <AvatarFallback className="bg-primary text-xs font-semibold text-primary-foreground">
           {initials(userName)}
@@ -16,6 +22,7 @@ export function HeaderUserMenu({ userName }: { userName: string }) {
         <span className="truncate text-sm font-semibold uppercase">{userName}</span>
         <span className="truncate text-xs text-muted-foreground uppercase">Administrador</span>
       </div>
+      <FireModeToggle />
       <LogoutButton />
     </div>
   );

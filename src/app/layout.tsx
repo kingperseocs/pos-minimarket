@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { cookies } from "next/headers";
 import { AuthSessionProvider } from "@/components/layout/auth-session-provider";
 import { DevServiceWorkerReset } from "@/components/layout/dev-service-worker-reset";
 import { SplashScreen } from "@/components/layout/splash-screen";
 import { Toaster } from "@/components/ui/sonner";
+import { FIRE_THEME, isFireTheme, THEME_COOKIE } from "@/lib/theme";
 import "./globals.css";
 
 // Todas las fuentes se sirven localmente (@fontsource-variable). Google Fonts a
@@ -52,10 +54,13 @@ export const metadata: Metadata = {
   description: "NavExpress: punto de venta para minimarket",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  // "Modo bombero" (red theme), chosen on this device.
+  const fire = isFireTheme((await cookies()).get(THEME_COOKIE)?.value);
   return (
     <html
       lang="es"
+      data-theme={fire ? FIRE_THEME : undefined}
       className={`${roboto.variable} ${nunito.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">

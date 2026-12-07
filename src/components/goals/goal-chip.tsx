@@ -37,7 +37,7 @@ export function GoalChip({
       <Popover>
         <PopoverTrigger
           aria-label={`Meta de ${month}`}
-          className="flex h-8 items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50/70 px-2 text-sm font-semibold text-[#13274f] tabular-nums transition-colors hover:bg-blue-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-100"
+          className="flex h-8 items-center gap-1.5 rounded-full border border-blue-200 bombero:border-red-200 bg-blue-50/70 bombero:bg-red-50/70 px-2 text-sm font-semibold text-[#13274f] bombero:text-red-800 tabular-nums transition-colors hover:bg-blue-100 bombero:hover:bg-red-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-100"
         >
           <RocketMascot mood={goal.mood} className="h-5 w-6 shrink-0 text-sm" />
           <span className="hidden sm:inline">Meta</span>

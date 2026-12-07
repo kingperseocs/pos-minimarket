@@ -5,12 +5,12 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 // Shown right after logging in, while the role's screen loads:
-//   1. A navy screen with a vending machine in the middle.
+//   1. A screen in the theme colour (navy, or red in "modo bombero") with a vending machine in the middle.
 //   2. The machine fills with water from the bottom up, following the real
 //      load: it rises fast, slows down near 85 % while the screen is still
 //      loading, and tops up once the caja / almacén / panel is ready (never
 //      before MIN_VISIBLE_MS, so the fill is always seen).
-//   3. Full: the navy breaks into little squares that vanish from the top
+//   3. Full: the background breaks into little squares that vanish from the top
 //      down, uncovering the screen underneath.
 // It lives in the root layout so it survives the navigation away from
 // /login and dissolves over the new screen instead of cutting to it.
@@ -63,7 +63,7 @@ function noise(i: number) {
   return x - Math.floor(x);
 }
 
-// The navy, as squares, so it can break apart from the top down.
+// The background (--splash-bg), as squares, so it can break apart from the top down.
 function DissolveGrid() {
   const cols = Math.ceil(window.innerWidth / CELL_PX);
   const rows = Math.ceil(window.innerHeight / CELL_PX);

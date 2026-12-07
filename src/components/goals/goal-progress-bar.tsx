@@ -58,7 +58,7 @@ export function GoalProgressBar({
           aria-valuenow={Math.floor(shown)}
           aria-label="Avance de la meta del mes"
           className={cn(
-            "relative w-full overflow-hidden rounded-full bg-blue-100 ring-1 ring-blue-200/70 ring-inset dark:bg-blue-950/60 dark:ring-blue-900",
+            "relative w-full overflow-hidden rounded-full bg-blue-100 bombero:bg-red-100 ring-1 ring-blue-200/70 bombero:ring-red-200/70 ring-inset dark:bg-blue-950/60 dark:ring-blue-900",
             s.track,
           )}
         >
@@ -87,7 +87,7 @@ export function GoalProgressBar({
                 className={cn(
                   "absolute top-1/2 -translate-x-1/2 -translate-y-1/2 transition-colors",
                   s.star,
-                  shown >= m ? "fill-white text-white drop-shadow-sm" : "text-blue-300 dark:text-blue-800",
+                  shown >= m ? "fill-white text-white drop-shadow-sm" : "text-blue-300 bombero:text-red-300 dark:text-blue-800",
                 )}
                 style={{ left: `${m}%` }}
               />

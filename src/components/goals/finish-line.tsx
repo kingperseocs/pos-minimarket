@@ -22,6 +22,10 @@ export function FinishLine({
       )}
     >
       <span className="moon-body">🌙</span>
+      {/* "Modo bombero": the fire the engine races to. */}
+      <span className="fire-body" aria-hidden>
+        🔥
+      </span>
       {reached && (
         <>
           <span className="moon-star moon-star-a" aria-hidden>✨</span>
