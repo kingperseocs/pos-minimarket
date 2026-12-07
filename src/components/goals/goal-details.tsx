@@ -27,7 +27,7 @@ export function GoalStats({ progress, className }: { progress: GoalProgress; cla
           <dd
             className={cn(
               "truncate text-sm font-semibold tabular-nums",
-              item.strong && "text-orange-600 dark:text-orange-400",
+              item.strong && "text-[#13274f] dark:text-blue-300",
             )}
           >
             {item.value}

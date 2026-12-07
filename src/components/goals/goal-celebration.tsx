@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-const COLORS = ["#f97316", "#fb923c", "#facc15", "#22c55e", "#3b82f6", "#ec4899"];
+const COLORS = ["#13274f", "#2563eb", "#facc15", "#22c55e", "#38bdf8", "#ec4899"];
 const PIECES = 36;
 
 // Confetti once per month and browser when the goal is reached. Remembered

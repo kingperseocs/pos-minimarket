@@ -1,33 +1,6 @@
 import { ArrowDownIcon, ArrowUpIcon, type LucideIcon, MinusIcon } from "lucide-react";
-import type { SalesAnalyticsReport } from "@/application/use-cases/dashboard/sales-analytics";
 import { STEADY_THRESHOLD } from "@/domain/services/sales-insights";
-import { formatSoles } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { InsightIconBadge } from "./insights";
-
-// The one sentence the dashboard leads with, plus the hero figure.
-export function Headline({ report }: { report: SalesAnalyticsReport }) {
-  const { headline } = report;
-  return (
-    <section className="flex flex-col gap-4 rounded-xl border bg-card p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-start gap-3">
-        <InsightIconBadge insight={headline} className="size-11" />
-        <div className="space-y-1">
-          <p className="font-heading text-xl font-semibold leading-tight sm:text-2xl">
-            {headline.title}
-          </p>
-          <p className="text-sm text-muted-foreground">{headline.detail}</p>
-        </div>
-      </div>
-      <div className="sm:text-right">
-        <p className="text-xs font-medium text-muted-foreground">Total vendido</p>
-        <p className="font-heading text-4xl font-bold tracking-tight sm:text-5xl">
-          {formatSoles(report.current.revenue)}
-        </p>
-      </div>
-    </section>
-  );
-}
 
 // Signed change against the previous period, in words and an arrow — the
 // color only repeats what the arrow and the text already say.

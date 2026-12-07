@@ -48,8 +48,8 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "NAVEXPRESS",
-  description: "NAVEXPRESS: punto de venta para minimarket",
+  title: "NavExpress",
+  description: "NavExpress: punto de venta para minimarket",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

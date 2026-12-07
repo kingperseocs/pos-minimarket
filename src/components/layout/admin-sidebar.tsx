@@ -14,16 +14,13 @@ import {
   UsersIcon,
   WalletIcon,
   WarehouseIcon,
-  FileCheck2Icon,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
@@ -32,16 +29,12 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
-  SidebarSeparator,
 } from "@/components/ui/sidebar";
-import { initials } from "@/lib/initials";
 import { AREAS } from "./area-links";
-import { LogoutButton } from "./logout-button";
 
 const NAV_ITEMS = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboardIcon },
   { href: "/admin/sales", label: "Ventas", icon: ReceiptTextIcon },
-  { href: "/admin/comprobantes", label: "Comprobantes", icon: FileCheck2Icon },
   { href: "/admin/caja", label: "Cierres de caja", icon: WalletIcon },
   { href: "/admin/categories", label: "Categorías", icon: TagsIcon },
   { href: "/admin/products", label: "Productos", icon: PackageIcon },
@@ -58,7 +51,7 @@ const NAV_ITEMS = [
   { href: "/admin/audit", label: "Auditoría", icon: ShieldCheckIcon },
 ];
 
-export function AdminSidebar({ userName }: { userName: string }) {
+export function AdminSidebar() {
   const pathname = usePathname();
 
   // "/admin" must match exactly, otherwise it would stay highlighted on
@@ -76,7 +69,7 @@ export function AdminSidebar({ userName }: { userName: string }) {
               size="lg"
               render={<Link href="/admin" />}
               tooltip="Naveguz · Administración"
-              className="h-11"
+              className="h-11 hover:bg-transparent active:bg-transparent"
             >
               {/* The store's logo (the one on its receipts); collapsed, an icon. */}
               <Image
@@ -85,7 +78,7 @@ export function AdminSidebar({ userName }: { userName: string }) {
                 width={1157}
                 height={314}
                 priority
-                className="h-8 w-auto group-data-[collapsible=icon]:hidden"
+                className="h-9 w-auto rounded-lg bg-white px-2 py-1 shadow-sm group-data-[collapsible=icon]:hidden"
               />
               <div className="hidden aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground group-data-[collapsible=icon]:flex">
                 <StoreIcon className="size-4" />
@@ -97,7 +90,7 @@ export function AdminSidebar({ userName }: { userName: string }) {
 
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel>Gestión</SidebarGroupLabel>
+          <SidebarGroupLabel className="text-white/60">Gestión</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-1">
               {NAV_ITEMS.map((item) => {
@@ -108,7 +101,7 @@ export function AdminSidebar({ userName }: { userName: string }) {
                       isActive={active}
                       tooltip={item.label}
                       render={<Link href={item.href} />}
-                      className="relative h-9 transition-[width,height,padding,background-color,color] duration-150 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-sidebar-primary before:opacity-0 before:transition-opacity data-active:text-sidebar-primary data-active:before:opacity-100 group-data-[collapsible=icon]:before:hidden [&>svg]:transition-transform hover:[&>svg]:translate-x-0.5"
+                      className="relative h-9 transition-[width,height,padding,background-color,color] duration-150 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-sidebar-primary before:opacity-0 before:transition-opacity text-white/85 hover:text-white data-active:bg-sidebar-accent data-active:font-semibold data-active:text-white data-active:before:opacity-100 group-data-[collapsible=icon]:before:hidden [&>svg]:transition-transform hover:[&>svg]:translate-x-0.5"
                     >
                       <item.icon />
                       <span>{item.label}</span>
@@ -120,7 +113,7 @@ export function AdminSidebar({ userName }: { userName: string }) {
           </SidebarGroupContent>
         </SidebarGroup>
         <SidebarGroup>
-          <SidebarGroupLabel>Ir a</SidebarGroupLabel>
+          <SidebarGroupLabel className="text-white/60">Ir a</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-1">
               {AREAS.filter((area) => area.permission !== "manage").map(
@@ -129,7 +122,7 @@ export function AdminSidebar({ userName }: { userName: string }) {
                     <SidebarMenuButton
                       tooltip={area.label}
                       render={<Link href={area.href} />}
-                      className="h-9"
+                      className="h-9 text-white/85 hover:text-white"
                     >
                       <area.icon />
                       <span>{area.label}</span>
@@ -141,22 +134,6 @@ export function AdminSidebar({ userName }: { userName: string }) {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-
-      <SidebarFooter>
-        <SidebarSeparator className="mx-0" />
-        <div className="flex items-center gap-2 px-1 py-1 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:px-0">
-          <Avatar size="sm">
-            <AvatarFallback>{initials(userName)}</AvatarFallback>
-          </Avatar>
-          <div className="grid flex-1 leading-tight group-data-[collapsible=icon]:hidden">
-            <span className="truncate text-sm font-medium">{userName}</span>
-            <span className="truncate text-xs text-muted-foreground">
-              Administrador
-            </span>
-          </div>
-          <LogoutButton />
-        </div>
-      </SidebarFooter>
 
       <SidebarRail />
     </Sidebar>

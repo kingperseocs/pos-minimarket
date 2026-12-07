@@ -50,7 +50,7 @@ export function EditGoalDialog({
         return;
       }
       toast.success(`Meta de ${goalMonthName(target)} guardada`, {
-        description: "El perrito ya sabe a dónde correr.",
+        description: "El cohete ya sabe a dónde volar.",
       });
       onOpenChange(false);
     });

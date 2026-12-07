@@ -1,12 +1,12 @@
-import { PawPrintIcon } from "lucide-react";
+import { StarIcon } from "lucide-react";
 import { GOAL_MILESTONES, type GoalMood } from "@/domain/entities/sales-goal";
 import { cn } from "@/lib/utils";
-import { DogMascot } from "./dog-mascot";
+import { RocketMascot } from "./rocket-mascot";
 import { FinishLine } from "./finish-line";
 import { GOAL_MOOD_LABELS } from "./goal-copy";
 
 // Centered on its spot, but kept inside the track at both ends.
-function dogShift(shown: number) {
+function rocketShift(shown: number) {
   if (shown < 8) return -15;
   if (shown > 92) return -85;
   return -50;
@@ -14,14 +14,14 @@ function dogShift(shown: number) {
 
 const SIZES = {
   // Fits the 56px admin header.
-  xs: { track: "h-2", dog: "h-8 w-11", dogBox: "pt-6", finish: "h-8 w-9", paw: "size-2" },
-  sm: { track: "h-2.5", dog: "h-7 w-9", dogBox: "pt-6", finish: "h-8 w-9", paw: "size-2.5" },
-  md: { track: "h-3", dog: "h-9 w-12", dogBox: "pt-8", finish: "h-11 w-12", paw: "size-3" },
-  lg: { track: "h-5", dog: "h-14 w-[4.5rem]", dogBox: "pt-12", finish: "h-16 w-[4.4rem]", paw: "size-3.5" },
+  xs: { track: "h-2", rocket: "h-6 w-8 text-lg", rocketBox: "pt-6", finish: "h-8 w-8 text-2xl", star: "size-2" },
+  sm: { track: "h-2.5", rocket: "h-6 w-8 text-lg", rocketBox: "pt-6", finish: "h-8 w-8 text-2xl", star: "size-2.5" },
+  md: { track: "h-3", rocket: "h-8 w-10 text-2xl", rocketBox: "pt-8", finish: "h-10 w-10 text-3xl", star: "size-3" },
+  lg: { track: "h-5", rocket: "h-12 w-14 text-4xl", rocketBox: "pt-12", finish: "h-14 w-14 text-5xl", star: "size-3.5" },
 };
 
-// Orange progress bar with the Shih Tzu running on it toward the finish
-// arch. The fill and the dog grow from 0 when mounted (CSS only).
+// Navy progress bar with the rocket flying on it toward the moon. The fill
+// and the rocket grow from 0 when mounted (CSS only).
 export function GoalProgressBar({
   percent,
   mood,
@@ -44,11 +44,11 @@ export function GoalProgressBar({
 
   return (
     <div className={cn("flex items-end gap-1.5", className)}>
-      <div className={cn("relative min-w-0 flex-1", s.dogBox)}>
-        {/* The dog's paws rest on the bar; it never leaves the track. */}
+      <div className={cn("relative min-w-0 flex-1", s.rocketBox)}>
+        {/* The rocket rides on the bar; it never leaves the track. */}
         <div className="goal-runner absolute top-0" style={{ left: `${shown}%` }}>
-          <div style={{ translate: `${dogShift(shown)}% 0` }}>
-            <DogMascot mood={mood} className={s.dog} title={GOAL_MOOD_LABELS[mood]} />
+          <div style={{ translate: `${rocketShift(shown)}% 0` }}>
+            <RocketMascot mood={mood} className={s.rocket} title={GOAL_MOOD_LABELS[mood]} />
           </div>
         </div>
         <div
@@ -58,7 +58,7 @@ export function GoalProgressBar({
           aria-valuenow={Math.floor(shown)}
           aria-label="Avance de la meta del mes"
           className={cn(
-            "relative w-full overflow-hidden rounded-full bg-orange-100 ring-1 ring-orange-200/70 ring-inset dark:bg-orange-950/60 dark:ring-orange-900",
+            "relative w-full overflow-hidden rounded-full bg-blue-100 ring-1 ring-blue-200/70 ring-inset dark:bg-blue-950/60 dark:ring-blue-900",
             s.track,
           )}
         >
@@ -66,8 +66,8 @@ export function GoalProgressBar({
             className={cn(
               "goal-fill goal-shimmer h-full rounded-full bg-linear-to-r",
               reached
-                ? "from-orange-400 via-amber-400 to-yellow-300"
-                : "from-orange-400 to-orange-500",
+                ? "from-[#13274f] via-blue-600 to-sky-400"
+                : "from-blue-600 to-[#13274f]",
             )}
             style={{ width: `${shown}%` }}
           />
@@ -81,13 +81,13 @@ export function GoalProgressBar({
           )}
           {milestones &&
             GOAL_MILESTONES.map((m) => (
-              <PawPrintIcon
+              <StarIcon
                 key={m}
                 aria-hidden
                 className={cn(
                   "absolute top-1/2 -translate-x-1/2 -translate-y-1/2 transition-colors",
-                  s.paw,
-                  shown >= m ? "text-white drop-shadow-sm" : "text-orange-300 dark:text-orange-800",
+                  s.star,
+                  shown >= m ? "fill-white text-white drop-shadow-sm" : "text-blue-300 dark:text-blue-800",
                 )}
                 style={{ left: `${m}%` }}
               />

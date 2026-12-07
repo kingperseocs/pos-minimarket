@@ -22,7 +22,7 @@ export default async function CashierLayout({
   const user = await requirePagePermission("sell");
   const [attendance, goal] = await Promise.all([
     initialAttendance(user),
-    // The team's monthly goal: only the percentage, no sales amounts.
+    // The team's monthly goal: the rocket's progress, no amounts nor percentages.
     getCashierGoalProgressUseCase(goalDeps),
   ]);
 

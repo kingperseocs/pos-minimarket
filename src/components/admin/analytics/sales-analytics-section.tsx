@@ -1,4 +1,4 @@
-import { BanknoteIcon, ChartColumnIcon, FlaskConicalIcon, ReceiptIcon, ShoppingBagIcon, TrendingUpIcon, XIcon } from "lucide-react";
+import { BanknoteIcon, ChartColumnIcon, FlaskConicalIcon, ReceiptIcon, ShoppingBagIcon, TrendingUpIcon } from "lucide-react";
 import Link from "next/link";
 import type { SalesAnalyticsReport } from "@/application/use-cases/dashboard/sales-analytics";
 import { EmptyState } from "@/components/empty-state";
@@ -13,9 +13,8 @@ import { formatHourRange, percentOf } from "@/domain/services/sales-insights";
 import { formatSoles } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { ChartCard, DataTableView, LegendItem } from "./chart-card";
-import { Headline, KpiTile } from "./headline";
+import { KpiTile } from "./headline";
 import { HourlyChart } from "./hourly-chart";
-import { InsightList } from "./insights";
 import { PaymentSplit } from "./payment-split";
 import { RankedBars } from "./ranked-bars";
 import { TrendChart } from "./trend-chart";
@@ -71,37 +70,13 @@ export function SalesAnalyticsSection({
 
   return (
     <section id="analisis" className="flex scroll-mt-20 flex-col gap-4">
-      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-        <div>
-          <h2 className="flex items-center gap-2 font-heading text-lg font-semibold">
-            <ChartColumnIcon className="size-5 text-primary" aria-hidden />
-            Análisis de ventas
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Cómo va tu tienda, explicado en palabras. Siempre comparamos con el periodo anterior.
-          </p>
-        </div>
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <h2 className="flex items-center gap-2 font-heading text-lg font-semibold">
+          <ChartColumnIcon className="size-5 text-primary" aria-hidden />
+          Análisis de ventas
+        </h2>
         <PeriodFilter current={report.period} demo={demo} />
       </div>
-
-      {demo && (
-        <div className="flex flex-col gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm sm:flex-row sm:items-center">
-          <FlaskConicalIcon className="size-5 shrink-0 text-amber-600" aria-hidden />
-          <p className="flex-1">
-            <strong>Estás viendo datos de ejemplo.</strong> Son ventas inventadas para que
-            veas cómo se verá esta sección. No son de tu tienda.
-          </p>
-          <Button
-            size="sm"
-            variant="outline"
-            nativeButton={false}
-            render={<Link href={`/admin?periodo=${report.period}#analisis`} scroll={false} />}
-          >
-            <XIcon data-icon="inline-start" />
-            Salir del ejemplo
-          </Button>
-        </div>
-      )}
 
       {report.isEmpty && !demo ? (
         <EmptyState
@@ -121,8 +96,6 @@ export function SalesAnalyticsSection({
         />
       ) : (
         <>
-          <Headline report={report} />
-
           <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
             <KpiTile
               label="Ventas"
@@ -161,8 +134,6 @@ export function SalesAnalyticsSection({
               }
             />
           </div>
-
-          <InsightList insights={report.insights} />
 
           <ChartCard
             title={report.period === "today" ? "¿Cómo van las ventas de hoy?" : "¿Cómo van tus ventas día a día?"}

@@ -5,12 +5,12 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 // Shown right after logging in, while the role's screen loads:
-//   1. A soft orange screen with a vending machine in the middle.
+//   1. A navy screen with a vending machine in the middle.
 //   2. The machine fills with water from the bottom up, following the real
 //      load: it rises fast, slows down near 85 % while the screen is still
 //      loading, and tops up once the caja / almacén / panel is ready (never
 //      before MIN_VISIBLE_MS, so the fill is always seen).
-//   3. Full: the orange breaks into little squares that vanish from the top
+//   3. Full: the navy breaks into little squares that vanish from the top
 //      down, uncovering the screen underneath.
 // It lives in the root layout so it survives the navigation away from
 // /login and dissolves over the new screen instead of cutting to it.
@@ -63,7 +63,7 @@ function noise(i: number) {
   return x - Math.floor(x);
 }
 
-// The orange, as squares, so it can break apart from the top down.
+// The navy, as squares, so it can break apart from the top down.
 function DissolveGrid() {
   const cols = Math.ceil(window.innerWidth / CELL_PX);
   const rows = Math.ceil(window.innerHeight / CELL_PX);
@@ -105,7 +105,7 @@ function VendingMachine({ level }: { level: number }) {
   return (
     <svg
       viewBox="0 0 200 300"
-      className="h-auto max-h-[55vh] w-48 drop-shadow-[0_18px_24px_rgba(124,45,18,0.35)] sm:w-60"
+      className="h-auto max-h-[55vh] w-48 drop-shadow-[0_18px_24px_rgba(2,8,23,0.5)] sm:w-60"
       aria-hidden
     >
       <defs>
@@ -267,7 +267,7 @@ export function SplashScreen() {
           width={1157}
           height={314}
           priority
-          className="h-auto w-56 drop-shadow-[0_8px_14px_rgba(124,45,18,0.3)] sm:w-72"
+          className="h-auto w-56 rounded-2xl bg-white px-4 py-2.5 shadow-[0_8px_18px_rgba(2,8,23,0.45)] sm:w-72"
         />
         <VendingMachine level={level} />
       </div>

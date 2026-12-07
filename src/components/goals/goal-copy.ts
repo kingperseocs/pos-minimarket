@@ -1,19 +1,19 @@
 import type { GoalMood } from "@/domain/entities/sales-goal";
 
 export const GOAL_MOOD_MESSAGES: Record<GoalMood, string> = {
-  sleeping: "¡Despierta al perrito! Cada venta lo acerca a la meta.",
-  walking: "¡Buen comienzo! El perrito ya va caminando hacia la meta.",
-  running: "¡Más de la mitad! El perrito ya corre hacia la meta.",
-  excited: "¡Ya casi! El perrito ya ve la cinta de meta.",
-  celebrating: "¡Meta cumplida! El perrito rompió la cinta.",
+  sleeping: "¡Enciende el cohete! Cada venta lo acerca a la luna.",
+  walking: "¡Buen despegue! El cohete ya va rumbo a la luna.",
+  running: "¡Más de la mitad! El cohete vuela a toda marcha.",
+  excited: "¡Ya casi! El cohete ya ve la luna.",
+  celebrating: "¡Meta cumplida! El cohete llegó a la luna.",
 };
 
 export const GOAL_MOOD_LABELS: Record<GoalMood, string> = {
-  sleeping: "Perrito dormido",
-  walking: "Perrito caminando",
-  running: "Perrito corriendo",
-  excited: "Perrito emocionado",
-  celebrating: "Perrito celebrando",
+  sleeping: "Cohete en la plataforma",
+  walking: "Cohete despegando",
+  running: "Cohete volando",
+  excited: "Cohete a toda velocidad",
+  celebrating: "Cohete en la luna",
 };
 
 const monthFormat = new Intl.DateTimeFormat("es-PE", {

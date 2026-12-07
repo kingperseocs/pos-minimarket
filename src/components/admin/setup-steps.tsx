@@ -1,19 +1,12 @@
 import { CheckIcon } from "lucide-react";
 import Link from "next/link";
 import type { SetupProgress } from "@/application/use-cases/dashboard/setup-progress";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 // "Primeros pasos": the store's flow in order, each step ticked once it has
-// data. Hidden once everything is done.
-export function SetupSteps({ progress }: { progress: SetupProgress }) {
-  const steps = [
+// data.
+export function setupSteps(progress: SetupProgress) {
+  return [
     {
       title: "Crea tus categorías",
       detail: "Bebidas, Snacks… y marca cuáles vencen.",
@@ -45,63 +38,59 @@ export function SetupSteps({ progress }: { progress: SetupProgress }) {
       done: progress.inStore > 0,
     },
   ];
-  if (steps.every((step) => step.done)) return null;
+}
+
+export type SetupStep = ReturnType<typeof setupSteps>[number];
+
+// The steps in order, the next one highlighted. Shown in the dashboard's
+// pending-tasks popover.
+export function SetupStepsList({ steps }: { steps: SetupStep[] }) {
   const next = steps.findIndex((step) => !step.done);
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Primeros pasos</CardTitle>
-        <CardDescription>
-          Sigue este orden y tu caja quedará lista para vender.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <ol className="flex flex-col gap-2">
-          {steps.map((step, index) => (
-            <li key={step.title}>
-              <Link
-                href={step.href}
+    <ol className="flex flex-col gap-2">
+      {steps.map((step, index) => (
+        <li key={step.title}>
+          <Link
+            href={step.href}
+            className={cn(
+              "flex items-center gap-3 rounded-lg border p-2.5 transition-colors hover:bg-muted/50",
+              index === next && "border-primary bg-primary/5",
+            )}
+          >
+            <span
+              className={cn(
+                "flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
+                step.done
+                  ? "bg-emerald-600 text-white"
+                  : index === next
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-muted text-muted-foreground",
+              )}
+            >
+              {step.done ? <CheckIcon className="size-4" /> : index + 1}
+            </span>
+            <span className="flex flex-col leading-tight">
+              <span
                 className={cn(
-                  "flex items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/50",
-                  index === next && "border-primary bg-primary/5",
+                  "font-medium",
+                  step.done && "text-muted-foreground line-through",
                 )}
               >
-                <span
-                  className={cn(
-                    "flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
-                    step.done
-                      ? "bg-emerald-600 text-white"
-                      : index === next
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-muted text-muted-foreground",
-                  )}
-                >
-                  {step.done ? <CheckIcon className="size-4" /> : index + 1}
-                </span>
-                <span className="flex flex-col leading-tight">
-                  <span
-                    className={cn(
-                      "font-medium",
-                      step.done && "text-muted-foreground line-through",
-                    )}
-                  >
-                    {step.title}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {step.detail}
-                  </span>
-                </span>
-                {index === next && (
-                  <span className="ml-auto text-xs font-medium text-primary">
-                    Siguiente
-                  </span>
-                )}
-              </Link>
-            </li>
-          ))}
-        </ol>
-      </CardContent>
-    </Card>
+                {step.title}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {step.detail}
+              </span>
+            </span>
+            {index === next && (
+              <span className="ml-auto text-xs font-medium text-primary">
+                Siguiente
+              </span>
+            )}
+          </Link>
+        </li>
+      ))}
+    </ol>
   );
 }

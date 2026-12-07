@@ -1,6 +1,6 @@
 "use client";
 
-import { EyeIcon, EyeOffIcon, StoreIcon } from "lucide-react";
+import { EyeIcon, EyeOffIcon } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
@@ -54,9 +54,6 @@ export default function LoginPage() {
       <div className="relative flex flex-1 items-center justify-center p-4">
         <Card className="relative w-full max-w-sm shadow-2xl ring-1 ring-slate-200">
           <CardHeader className="items-center text-center">
-            <span className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-md">
-              <StoreIcon className="size-7" aria-hidden />
-            </span>
             <CardTitle className="font-heading text-2xl tracking-wide">
               NAVE<span className="text-accent">XPRESS</span>
             </CardTitle>

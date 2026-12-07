@@ -51,43 +51,43 @@
 }
 
 :root {
-  /* A soft warm off-white (between white and cream), so long sessions at
-     the till are easier on the eyes; cards stay white on top of it. */
-  --background: oklch(0.982 0.009 85);
-  --foreground: oklch(0.2 0 0);
+  /* Cool off-white (navy identity): cards stay white on top of it. */
+  --background: #f5f7fb;
+  --foreground: #111827;
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0 0);
+  --card-foreground: #111827;
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0 0);
-  --primary: #f59e0b;
-  --primary-foreground: #1f2937;
-  --secondary: #e6f5f9;
-  --secondary-foreground: #0082a6;
-  --muted: oklch(0.962 0.009 85);
-  --muted-foreground: oklch(0.5 0 0);
-  --accent: #0082a6;
-  --accent-foreground: oklch(1 0 0);
+  --popover-foreground: #111827;
+  --primary: #13274f;
+  --primary-foreground: #ffffff;
+  --secondary: #e8eef8;
+  --secondary-foreground: #13274f;
+  --muted: #eef1f6;
+  --muted-foreground: #5b6475;
+  --accent: #1c3363;
+  --accent-foreground: #ffffff;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.9 0 0);
-  --input: oklch(0.9 0 0);
-  --ring: #0082a6;
-  --chart-1: #f59e0b;
+  --border: #e3e7ee;
+  --input: #e3e7ee;
+  --ring: #13274f;
+  --chart-1: #13274f;
   --chart-2: #0082a6;
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
-  --sidebar: oklch(0.99 0.006 85);
-  --sidebar-foreground: oklch(0.2 0 0);
-  --sidebar-primary: #f59e0b;
-  --sidebar-primary-foreground: #1f2937;
-  --sidebar-accent: #e6f5f9;
-  --sidebar-accent-foreground: #0082a6;
-  --sidebar-border: oklch(0.9 0 0);
-  --sidebar-ring: #0082a6;
+  /* Navy sidebar with white text. */
+  --sidebar: #0f1f3f;
+  --sidebar-foreground: #ffffff;
+  --sidebar-primary: #ffffff;
+  --sidebar-primary-foreground: #0f1f3f;
+  --sidebar-accent: #1c3363;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgb(255 255 255 / 0.1);
+  --sidebar-ring: #7aa2e3;
   /* Height of the signature footer (AppFooter) on every screen. */
   --app-footer-h: 2.25rem;
-  --brand-orange: #f59e0b;
+  --brand-orange: #1e40af;
   --brand-blue: #0082a6;
 }
 
@@ -123,7 +123,7 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
-  --brand-orange: #f59e0b;
+  --brand-orange: #1e40af;
   --brand-blue: #0082a6;
 }
 
@@ -146,14 +146,14 @@
 }
 
 /* Splash after login (see splash-screen.tsx): a vending machine fills with
-   water on a soft orange screen, then the orange breaks into squares that
-   vanish from the top down. */
+   water on a navy screen, then the navy breaks into squares that vanish
+   from the top down. */
 .vend-root {
   animation: vend-in 250ms ease-out both;
 }
 .vend-cell {
   position: absolute;
-  background: #f6a94a;
+  background: #13274f;
 }
 .vend-root[data-leaving] .vend-cell {
   animation: vend-dissolve 380ms ease-in forwards;
@@ -280,103 +280,91 @@
   --viz-bad-bg: rgb(208 59 59 / 0.18);
 }
 
-/* Monthly goal: the dog mascot (components/goals/dog-mascot.tsx) and the
-   orange progress bar. Each mood has its own gait; reduced motion leaves a
-   still dog and a static bar. */
-.goal-dog .dog-leg,
-.goal-dog .dog-tail,
-.goal-dog .dog-ear,
-.goal-dog .dog-body,
-.goal-dog .dog-head,
-.goal-dog .dog-tongue {
-  transform-box: fill-box;
+/* Monthly goal: the rocket mascot (components/goals/rocket-mascot.tsx) and
+   the navy progress bar toward the moon. Each mood has its own motion;
+   reduced motion leaves a still rocket and a static bar. */
+.goal-rocket .rocket-body {
+  display: inline-block;
+  /* The emoji points up-right: turned so it flies along the bar. */
+  transform: rotate(45deg);
 }
-.goal-dog .dog-leg { transform-origin: 50% 0%; }
-.goal-dog .dog-tail { transform-origin: 100% 100%; }
-.goal-dog .dog-ear { transform-origin: 50% 10%; }
-.goal-dog .dog-body { transform-origin: 50% 100%; }
-.goal-dog .dog-tongue { transform-origin: 50% 0%; }
-.goal-dog .dog-zzz { display: none; }
+.goal-rocket .rocket-flame {
+  position: absolute;
+  top: 50%;
+  right: 72%;
+  width: 0;
+  height: 0.28em;
+  border-radius: 999px;
+  translate: 0 -50%;
+  background: linear-gradient(90deg, transparent, #fbbf24, #f97316);
+  opacity: 0.9;
+}
+/* Parked: tilted on the pad, floating slowly. */
+.goal-rocket[data-mood="sleeping"] .rocket-body {
+  animation: goal-rocket-idle 3s ease-in-out infinite;
+}
+.goal-rocket[data-mood="sleeping"] .rocket-flame { display: none; }
+/* Flying: the flame grows and the rocket shakes faster as the month goes. */
+.goal-rocket[data-mood="walking"] { --rocket-shake: 500ms; --rocket-flame: 0.45em; }
+.goal-rocket[data-mood="running"] { --rocket-shake: 260ms; --rocket-flame: 0.7em; }
+.goal-rocket[data-mood="excited"] { --rocket-shake: 160ms; --rocket-flame: 0.95em; }
+.goal-rocket:is([data-mood="walking"], [data-mood="running"], [data-mood="excited"]) .rocket-body {
+  animation: goal-rocket-shake var(--rocket-shake) ease-in-out infinite alternate;
+}
+.goal-rocket:is([data-mood="walking"], [data-mood="running"], [data-mood="excited"]) .rocket-flame {
+  width: var(--rocket-flame);
+  animation: goal-rocket-flame 140ms ease-in-out infinite alternate;
+}
+/* Reached: take-off loop. */
+.goal-rocket[data-mood="celebrating"] .rocket-body {
+  animation: goal-rocket-launch 1.2s cubic-bezier(0.3, 0, 0.4, 1) infinite;
+}
+.goal-rocket[data-mood="celebrating"] .rocket-flame { width: 1em; }
 
-/* Sleeping: lying down, slow breathing, z's floating up. */
-.goal-dog[data-mood="sleeping"] .dog-leg { transform: scaleY(0.4); }
-.goal-dog[data-mood="sleeping"] .dog-body {
-  transform: translateY(6px);
-  animation: goal-dog-breathe 3s ease-in-out infinite;
+@keyframes goal-rocket-idle {
+  0%, 100% { transform: rotate(30deg) translateY(0); }
+  50% { transform: rotate(30deg) translateY(-1.5px); }
 }
-.goal-dog[data-mood="sleeping"] .dog-tail { transform: rotate(-60deg); }
-.goal-dog[data-mood="sleeping"] .dog-zzz {
-  display: inline;
-  animation: goal-dog-zzz 2.4s ease-in-out infinite;
+@keyframes goal-rocket-shake {
+  from { transform: rotate(43deg) translate(0, 0); }
+  to { transform: rotate(47deg) translate(0.5px, -0.5px); }
 }
-
-/* Walking / running / excited: legs in alternate pairs, wagging tail. */
-.goal-dog[data-mood="walking"] { --dog-step: 700ms; --dog-wag: 600ms; }
-.goal-dog[data-mood="running"] { --dog-step: 380ms; --dog-wag: 260ms; }
-.goal-dog[data-mood="excited"] { --dog-step: 300ms; --dog-wag: 180ms; }
-.goal-dog:is([data-mood="walking"], [data-mood="running"], [data-mood="excited"]) .dog-leg {
-  animation: goal-dog-step var(--dog-step) ease-in-out infinite alternate;
+@keyframes goal-rocket-flame {
+  from { opacity: 0.6; transform: scaleX(0.8); }
+  to { opacity: 1; transform: scaleX(1.1); }
 }
-.goal-dog:is([data-mood="walking"], [data-mood="running"], [data-mood="excited"]) :is(.dog-leg-b2, .dog-leg-f1) {
-  animation-direction: alternate-reverse;
-}
-.goal-dog:is([data-mood="walking"], [data-mood="running"], [data-mood="excited"]) .dog-body {
-  animation: goal-dog-bob var(--dog-step) ease-in-out infinite alternate;
-}
-.goal-dog:not([data-mood="sleeping"]) .dog-tail {
-  animation: goal-dog-wag var(--dog-wag, 180ms) ease-in-out infinite alternate;
-}
-.goal-dog:is([data-mood="excited"], [data-mood="celebrating"]) .dog-ear {
-  animation: goal-dog-ear 300ms ease-in-out infinite alternate;
-}
-.goal-dog .dog-tongue { animation: goal-dog-pant 260ms ease-in-out infinite alternate; }
-
-/* Celebrating: jumps for joy. */
-.goal-dog[data-mood="celebrating"] .dog-body {
-  animation: goal-dog-jump 900ms cubic-bezier(0.3, 0, 0.4, 1) infinite;
-}
-.goal-dog[data-mood="celebrating"] .dog-leg-f1,
-.goal-dog[data-mood="celebrating"] .dog-leg-f2 { transform: rotate(-35deg); }
-.goal-dog[data-mood="celebrating"] .dog-leg-b1,
-.goal-dog[data-mood="celebrating"] .dog-leg-b2 { transform: rotate(30deg); }
-
-@keyframes goal-dog-step {
-  from { transform: rotate(-24deg); }
-  to { transform: rotate(24deg); }
-}
-@keyframes goal-dog-bob {
-  from { transform: translateY(0); }
-  to { transform: translateY(-1.5px); }
-}
-@keyframes goal-dog-wag {
-  from { transform: rotate(-18deg); }
-  to { transform: rotate(22deg); }
-}
-@keyframes goal-dog-ear {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(-22deg); }
-}
-@keyframes goal-dog-pant {
-  from { transform: scaleY(0.75); }
-  to { transform: scaleY(1.1); }
-}
-@keyframes goal-dog-breathe {
-  0%, 100% { transform: translateY(6px) scale(1, 1); }
-  50% { transform: translateY(6px) scale(1.02, 1.05); }
-}
-@keyframes goal-dog-zzz {
-  0% { opacity: 0; transform: translate(0, 4px); }
-  30% { opacity: 1; }
-  100% { opacity: 0; transform: translate(4px, -6px); }
-}
-@keyframes goal-dog-jump {
-  0%, 100% { transform: translateY(0) scale(1.05, 0.92); }
-  15% { transform: translateY(0) scale(1, 1); }
-  45% { transform: translateY(-9px) rotate(-6deg); }
-  75% { transform: translateY(0) scale(1, 1); }
+@keyframes goal-rocket-launch {
+  0%, 100% { transform: rotate(45deg) translate(0, 0); }
+  45% { transform: rotate(40deg) translate(2px, -7px); }
+  75% { transform: rotate(45deg) translate(0, 0); }
 }
 
-/* The bar fills from 0 to its value when it mounts; the dog travels with it. */
+/* The moon at the end of the bar: a soft glow, then stars when reached. */
+.goal-moon .moon-body {
+  filter: drop-shadow(0 0 4px rgb(250 204 21 / 0.55));
+  animation: goal-moon-glow 2.6s ease-in-out infinite alternate;
+}
+.goal-moon .moon-star {
+  position: absolute;
+  font-size: 0.45em;
+  animation: goal-moon-twinkle 1.1s ease-in-out infinite alternate;
+}
+.goal-moon .moon-star-a { top: -0.1em; left: -0.2em; }
+.goal-moon .moon-star-b { bottom: 0; right: -0.25em; animation-delay: 0.5s; }
+.goal-moon-reached {
+  transform-origin: 50% 50%;
+  animation: goal-finish-pop 1.4s ease-in-out infinite;
+}
+@keyframes goal-moon-glow {
+  from { filter: drop-shadow(0 0 2px rgb(250 204 21 / 0.35)); }
+  to { filter: drop-shadow(0 0 7px rgb(250 204 21 / 0.75)); }
+}
+@keyframes goal-moon-twinkle {
+  from { opacity: 0.3; transform: scale(0.7); }
+  to { opacity: 1; transform: scale(1.1); }
+}
+
+/* The bar fills from 0 to its value when it mounts; the rocket travels with it. */
 .goal-fill {
   animation: goal-fill 1.4s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -397,31 +385,6 @@
   transform: translateX(-100%);
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
   animation: skeleton-shimmer 2.2s ease-in-out infinite;
-}
-/* Finish arch: the tape flutters while waiting; once reached it is broken,
-   its loose ends sway and the arch bounces. */
-.goal-finish .goal-tape {
-  transform-box: fill-box;
-  transform-origin: 50% 0%;
-  animation: goal-tape-flutter 1.8s ease-in-out infinite alternate;
-}
-.goal-finish .goal-tape-broken path {
-  transform-box: fill-box;
-  transform-origin: 50% 0%;
-  animation: goal-tape-sway 1.2s ease-in-out infinite alternate;
-}
-.goal-finish .goal-tape-broken path + path { animation-direction: alternate-reverse; }
-.goal-finish-reached {
-  transform-origin: 50% 100%;
-  animation: goal-finish-pop 1.4s ease-in-out infinite;
-}
-@keyframes goal-tape-flutter {
-  from { transform: scaleY(1); }
-  to { transform: scaleY(1.6); }
-}
-@keyframes goal-tape-sway {
-  from { transform: rotate(-8deg); }
-  to { transform: rotate(8deg); }
 }
 @keyframes goal-finish-pop {
   0%, 100% { transform: scale(1); }
@@ -450,11 +413,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .goal-dog *,
+  .goal-rocket *,
   .goal-fill,
   .goal-runner,
-  .goal-finish,
-  .goal-finish *,
+  .goal-moon,
+  .goal-moon *,
   .goal-shimmer::after {
     animation: none !important;
   }

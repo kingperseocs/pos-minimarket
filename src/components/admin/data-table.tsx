@@ -52,15 +52,15 @@ export function DataTable({
   children: React.ReactNode;
 }) {
   return (
-    <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
+    <div className="overflow-hidden rounded-lg border bg-card">
       <Table>
-        <TableHeader className="bg-muted/50">
+        <TableHeader className="bg-card">
           <TableRow className="hover:bg-transparent">
             {columns.map((column) => (
               <TableHead
                 key={column.label}
                 className={cn(
-                  "h-11 px-4 text-xs font-medium tracking-wide text-muted-foreground uppercase",
+                  "h-11 px-4 text-xs font-semibold tracking-wide text-foreground uppercase",
                   column.className,
                 )}
               >
