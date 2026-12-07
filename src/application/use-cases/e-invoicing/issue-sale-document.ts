@@ -33,6 +33,9 @@ export async function issueSaleDocument(deps: IssueDeps, saleUuid: string): Prom
   const context = await deps.documents.claim(saleUuid, ISSUE_LOCK_MS, MAX_ISSUE_ATTEMPTS);
   if (!context) return "skipped";
   const { document } = context;
+  // Never reached (due() leaves proformas out); a guard so one never
+  // turns into a SUNAT document.
+  if (document.docType === "proforma") return "skipped";
   const now = (deps.now ?? (() => new Date()))();
 
   const request = buildIssueRequest({

@@ -13,6 +13,7 @@ import { type EInvoicingSettings, IGV_AFFECTATION_LABELS } from "@/domain/entiti
 const SERIES: { key: keyof EInvoicingSettings; label: string }[] = [
   { key: "boletaSeries", label: "Boletas" },
   { key: "facturaSeries", label: "Facturas" },
+  { key: "proformaSeries", label: "Proformas (internas, sin SUNAT)" },
   { key: "creditNoteBoletaSeries", label: "Nota de crédito de boletas" },
   { key: "creditNoteFacturaSeries", label: "Nota de crédito de facturas" },
   { key: "debitNoteBoletaSeries", label: "Nota de débito de boletas" },

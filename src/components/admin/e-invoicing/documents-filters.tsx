@@ -24,7 +24,7 @@ function href(values: DocumentFilterValues) {
   const params = new URLSearchParams({ date: values.date });
   if (values.status) params.set("estado", values.status);
   if (values.docType) params.set("tipo", values.docType);
-  return `/admin/comprobantes?${params}`;
+  return `/admin/sales?${params}`;
 }
 
 const STATUS_ITEMS = [{ value: "all", label: "Todos los estados" }].concat(
@@ -34,9 +34,10 @@ const STATUS_ITEMS = [{ value: "all", label: "Todos los estados" }].concat(
   })),
 );
 const TYPE_ITEMS = [
-  { value: "all", label: "Boletas y facturas" },
+  { value: "all", label: "Todos los tipos" },
   { value: "boleta", label: SALE_DOCUMENT_TYPE_LABELS.boleta },
   { value: "factura", label: SALE_DOCUMENT_TYPE_LABELS.factura },
+  { value: "proforma", label: SALE_DOCUMENT_TYPE_LABELS.proforma },
 ];
 
 // ‹ day › + status + type, all in the URL (shareable, back button works).

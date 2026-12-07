@@ -4,7 +4,12 @@ import { toast } from "sonner";
 import { printDocumentPdf } from "@/components/e-invoicing/print-pdf";
 import { reviewText } from "@/components/e-invoicing/review-text";
 import { FULL_TYPE_LABELS } from "@/components/e-invoicing/document-modal";
-import type { ReviewReason, SaleDocumentStatus, SaleDocumentType } from "@/domain/entities/sale-document";
+import {
+  SALE_DOCUMENT_TYPE_LABELS,
+  type ReviewReason,
+  type SaleDocumentStatus,
+  type SaleDocumentType,
+} from "@/domain/entities/sale-document";
 import { formatSoles } from "@/lib/money";
 
 interface DocumentState {
@@ -39,9 +44,10 @@ export function watchSaleDocument(sale: {
   extra?: string;
 }) {
   const id = `sale-${sale.uuid}`;
-  const label = sale.docType === "factura" ? "Factura" : "Boleta";
+  const label = SALE_DOCUMENT_TYPE_LABELS[sale.docType];
+  const isProforma = sale.docType === "proforma";
   const lines = (main: string) => [main, sale.extra].filter(Boolean).join(" · ");
-  toast.loading(`Venta registrada · emitiendo ${label.toLowerCase()}…`, {
+  toast.loading(`Venta registrada · ${isProforma ? "numerando" : "emitiendo"} ${label.toLowerCase()}…`, {
     id,
     description: lines(formatSoles(sale.total)),
   });
@@ -55,9 +61,10 @@ export function watchSaleDocument(sale: {
           const doc = (await response.json()) as DocumentState;
           if (doc.status === "issued") {
             const accepted = doc.motorStatus === "ACEPTADO" || doc.motorStatus === "OBSERVADO";
+            const verdict = doc.docType === "proforma" ? "Interna, sin SUNAT" : accepted ? "Aceptada por SUNAT" : "Emitida";
             toast.success(`${FULL_TYPE_LABELS[doc.docType]} » ${doc.number}`, {
               id,
-              description: lines(`${formatSoles(sale.total)} · ${accepted ? "Aceptada por SUNAT" : "Emitida"}`),
+              description: lines(`${formatSoles(sale.total)} · ${verdict}`),
               duration: 6000,
               action: { label: "Reimprimir", onClick: () => void print(doc.id) },
             });
@@ -79,7 +86,11 @@ export function watchSaleDocument(sale: {
       if (Date.now() - started > WAIT_MS) {
         toast.info(`${label} en proceso`, {
           id,
-          description: lines("Se emitirá sola; imprímela luego desde Comprobantes."),
+          description: lines(
+            isProforma
+              ? "Se numerará al sincronizar; imprímela luego desde Comprobantes."
+              : "Se emitirá sola; imprímela luego desde Comprobantes.",
+          ),
           duration: 6000,
         });
         return;

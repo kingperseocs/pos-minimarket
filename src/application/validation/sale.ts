@@ -54,7 +54,7 @@ export const saleCreateSchema = z.object({
   // invoicing existed become an anonymous boleta.
   document: z
     .object({
-      type: z.enum(["boleta", "factura"]),
+      type: z.enum(["boleta", "factura", "proforma"]),
       customer: z
         .object({
           docType: z.enum(["1", "6"]),

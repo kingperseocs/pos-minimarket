@@ -3,7 +3,8 @@ import type { EInvoicingSettingsRepository } from "@/domain/repositories/e-invoi
 
 // A SUNAT series: 4 characters, starting with B (boleta and its notes) or F
 // (factura and its notes). They must also exist in the billing engine.
-const series = (letter: "B" | "F", what: string) =>
+// Proformas use P: the POS numbers them itself.
+const series = (letter: "B" | "F" | "P", what: string) =>
   z
     .string()
     .trim()
@@ -13,6 +14,7 @@ const series = (letter: "B" | "F", what: string) =>
 export const settingsSchema = z.object({
   boletaSeries: series("B", "Serie de boletas"),
   facturaSeries: series("F", "Serie de facturas"),
+  proformaSeries: series("P", "Serie de proformas"),
   creditNoteBoletaSeries: series("B", "Nota de crédito de boletas"),
   creditNoteFacturaSeries: series("F", "Nota de crédito de facturas"),
   debitNoteBoletaSeries: series("B", "Nota de débito de boletas"),

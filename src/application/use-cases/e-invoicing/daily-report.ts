@@ -43,11 +43,15 @@ export interface PosDaySummary {
   reviewTotal: number;
   pending: number;
   pendingTotal: number;
+  // Internal sales (never sent to SUNAT): part of "sales", not of "issued".
+  proformas: number;
+  proformasTotal: number;
 }
 
 export function summarizePosDay(documents: SaleDocumentListItem[]): PosDaySummary {
   const sum = (docs: SaleDocumentListItem[]) => round2(docs.reduce((s, d) => s + d.saleTotal, 0));
-  const issued = documents.filter((d) => d.status === "issued");
+  const proformas = documents.filter((d) => d.docType === "proforma");
+  const issued = documents.filter((d) => d.status === "issued" && d.docType !== "proforma");
   const review = documents.filter((d) => d.status === "review");
   const pending = documents.filter((d) => d.status === "queued" || d.status === "sending" || d.status === "failed");
   return {
@@ -59,6 +63,8 @@ export function summarizePosDay(documents: SaleDocumentListItem[]): PosDaySummar
     reviewTotal: sum(review),
     pending: pending.length,
     pendingTotal: sum(pending),
+    proformas: proformas.length,
+    proformasTotal: sum(proformas),
   };
 }
 

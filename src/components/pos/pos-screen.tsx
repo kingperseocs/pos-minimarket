@@ -543,6 +543,7 @@ export function PosScreen({
           onPaymentTypeChange={setPaymentType}
           onIncrease={increaseQty}
           onDecrease={decreaseQty}
+          onSetQuantity={cart.setQuantity}
           onRemove={cart.removeItem}
           gift={worker && giftAvailable ? { maxAmount: worker.policy.birthdayGiftMaxAmount } : null}
           onToggleGift={toggleGift}
@@ -584,6 +585,7 @@ export function PosScreen({
               showTitle={false}
               onIncrease={increaseQty}
               onDecrease={decreaseQty}
+              onSetQuantity={cart.setQuantity}
               onRemove={cart.removeItem}
               gift={worker && giftAvailable ? { maxAmount: worker.policy.birthdayGiftMaxAmount } : null}
               onToggleGift={toggleGift}

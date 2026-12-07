@@ -1,12 +1,28 @@
-// The electronic document (boleta / factura) issued for a sale through the
-// billing engine ("motor"), which sends it to SUNAT.
+// The document issued for a sale: an electronic boleta / factura (through
+// the billing engine, "motor", which sends it to SUNAT) or a proforma, an
+// internal receipt numbered by the POS that never goes to the motor.
 
-export type SaleDocumentType = "boleta" | "factura";
+export type SaleDocumentType = "boleta" | "factura" | "proforma";
 
 export const SALE_DOCUMENT_TYPE_LABELS: Record<SaleDocumentType, string> = {
   boleta: "Boleta",
   factura: "Factura",
+  proforma: "Proforma",
 };
+
+export const SALE_DOCUMENT_TYPES: SaleDocumentType[] = ["boleta", "factura", "proforma"];
+
+// Only these go to the motor (and SUNAT).
+export function isElectronicDocument(type: SaleDocumentType): type is "boleta" | "factura" {
+  return type !== "proforma";
+}
+
+// Correlative width of a proforma number (P001-00000123).
+export const PROFORMA_NUMBER_DIGITS = 8;
+
+export function formatProformaNumber(series: string, correlative: number): string {
+  return `${series}-${String(correlative).padStart(PROFORMA_NUMBER_DIGITS, "0")}`;
+}
 
 // POS-side lifecycle (see sale_documents.status). SUNAT's verdict is
 // motorStatus: an "issued" document may still be PENDIENTE at SUNAT.
@@ -71,7 +87,8 @@ export interface NewSaleDocument {
   customerDocNumber: string | null;
   customerName: string | null;
   customerAddress: string | null;
-  status: "queued" | "review";
+  // A proforma is born "issued": the POS numbers it, nothing is sent.
+  status: "queued" | "review" | "issued";
   reviewReasons: ReviewReason[];
   idempotencyKey: string;
 }
@@ -90,6 +107,7 @@ export const IGV_AFFECTATIONS: IgvAffectation[] = ["10", "20", "30"];
 export interface EInvoicingSettings {
   boletaSeries: string;
   facturaSeries: string;
+  proformaSeries: string;
   creditNoteBoletaSeries: string;
   creditNoteFacturaSeries: string;
   debitNoteBoletaSeries: string;

@@ -9,6 +9,9 @@ import { type IssueDeps, type IssueOutcome, issueSaleDocument } from "./issue-sa
 async function load(deps: IssueDeps, id: number): Promise<SaleDocumentListItem> {
   const doc = await deps.documents.findById(id);
   if (!doc) throw new ValidationError("El comprobante no existe.");
+  if (doc.docType === "proforma") {
+    throw new ValidationError("Una proforma es un documento interno: no se envía a SUNAT.");
+  }
   return doc;
 }
 

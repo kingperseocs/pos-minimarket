@@ -15,6 +15,8 @@ import { PointsInfo, type PointsRules } from "@/components/points-info";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { PaymentType } from "@/domain/entities/sale";
+import { MAX_LINE_QUANTITY } from "@/hooks/use-cart";
+import { useState } from "react";
 import type { LinePricing, SalePricing } from "@/domain/services/sale-pricing";
 import { formatSoles } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -36,6 +38,7 @@ export function CartPanel({
   onPaymentTypeChange,
   onIncrease,
   onDecrease,
+  onSetQuantity,
   onRemove,
   onCheckout,
   gift,
@@ -62,6 +65,8 @@ export function CartPanel({
   onPaymentTypeChange: (paymentType: PaymentType) => void;
   onIncrease: (productId: number) => void;
   onDecrease: (productId: number) => void;
+  // Quantity typed in the line's box (clamped to 1–100 there).
+  onSetQuantity: (productId: number, quantity: number) => void;
   onRemove: (productId: number) => void;
   onCheckout: () => void;
   // Set on the worker's birthday while this year's gift is unused: products
@@ -135,13 +140,17 @@ export function CartPanel({
                 >
                   <MinusIcon />
                 </Button>
-                <span className="w-6 text-center text-sm font-medium tabular-nums">
-                  {item.quantity}
-                </span>
+                <QuantityInput
+                  key={item.quantity}
+                  name={item.name}
+                  value={item.quantity}
+                  onCommit={(quantity) => onSetQuantity(item.productId, quantity)}
+                />
                 <Button
                   size="icon-sm"
                   variant="outline"
                   aria-label={`Agregar una unidad de ${item.name}`}
+                  disabled={item.quantity >= MAX_LINE_QUANTITY}
                   onClick={() => onIncrease(item.productId)}
                 >
                   <PlusIcon />
@@ -515,5 +524,53 @@ function WorkerDiscountPicker({
         })}
       </div>
     </div>
+  );
+}
+
+// The line's units, typed instead of tapping + / − many times (an empanada
+// and 4 cookies). Commits on Enter or when leaving the box; an empty or
+// invalid entry goes back to the current quantity, and it never passes 100.
+function QuantityInput({
+  name,
+  value,
+  onCommit,
+}: {
+  name: string;
+  value: number;
+  onCommit: (quantity: number) => void;
+}) {
+  const [draft, setDraft] = useState(String(value));
+
+  function commit() {
+    const typed = Number.parseInt(draft, 10);
+    if (!Number.isFinite(typed) || typed < 1) {
+      setDraft(String(value));
+      return;
+    }
+    const quantity = Math.min(typed, MAX_LINE_QUANTITY);
+    setDraft(String(quantity));
+    if (quantity !== value) onCommit(quantity);
+  }
+
+  return (
+    <input
+      type="number"
+      inputMode="numeric"
+      min={1}
+      max={MAX_LINE_QUANTITY}
+      aria-label={`Cantidad de ${name}`}
+      value={draft}
+      onChange={(event) => setDraft(event.target.value.replace(/\D/g, "").slice(0, 3))}
+      onFocus={(event) => event.target.select()}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+        if (event.key === "Escape") {
+          setDraft(String(value));
+          event.currentTarget.blur();
+        }
+      }}
+      className="h-7 w-11 rounded-md border border-input bg-background text-center text-sm font-medium tabular-nums outline-none [appearance:textfield] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+    />
   );
 }

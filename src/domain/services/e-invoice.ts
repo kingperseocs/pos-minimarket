@@ -56,7 +56,7 @@ export function documentRequestErrors(
       errors.push("La factura necesita el RUC del cliente.");
       return errors;
     }
-  } else if (!customer && total > BOLETA_ANONYMOUS_MAX) {
+  } else if (request.type === "boleta" && !customer && total > BOLETA_ANONYMOUS_MAX) {
     errors.push(
       `Una boleta de más de S/ ${BOLETA_ANONYMOUS_MAX} necesita el DNI o RUC del cliente.`,
     );
@@ -87,6 +87,18 @@ export function planSaleDocument(
   request: SaleDocumentRequest | undefined,
 ): NewSaleDocument {
   const chosen: SaleDocumentRequest = request ?? { type: "boleta" };
+  if (chosen.type === "proforma") {
+    // Internal sale: no SUNAT rules (discounts, gifts, the S/ 700 limit).
+    // The customer is kept only if their data is valid.
+    const valid = documentRequestErrors(chosen, sale.total).length === 0;
+    return {
+      docType: "proforma",
+      ...documentCustomerFields(valid ? chosen : { type: "proforma" }),
+      status: "issued",
+      reviewReasons: [],
+      idempotencyKey: sale.uuid,
+    };
+  }
   const reasons = reviewReasons(sale);
   const valid = documentRequestErrors(chosen, sale.total).length === 0;
   if (!valid) reasons.push("invalid_customer");
@@ -120,8 +132,9 @@ export function documentCustomerFields(request: SaleDocumentRequest): {
 
 export function seriesFor(
   type: SaleDocumentRequest["type"],
-  settings: Pick<EInvoicingSettings, "boletaSeries" | "facturaSeries">,
+  settings: Pick<EInvoicingSettings, "boletaSeries" | "facturaSeries" | "proformaSeries">,
 ): string {
+  if (type === "proforma") return settings.proformaSeries;
   return type === "factura" ? settings.facturaSeries : settings.boletaSeries;
 }
 

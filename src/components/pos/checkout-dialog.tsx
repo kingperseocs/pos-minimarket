@@ -145,7 +145,7 @@ export function CheckoutDialog({
                   )}
                   {line && line.giftAmount > 0 && (
                     <Row
-                      className="pl-4 text-[11px] text-orange-600"
+                      className="pl-4 text-[11px] text-blue-700"
                       label="Regalo de cumpleaños"
                       value={`−${formatSoles(line.giftAmount)}`}
                     />
@@ -156,7 +156,8 @@ export function CheckoutDialog({
           </ul>
 
           <Rule />
-          <Row label={`SUBTOTAL (${units} und)`} value={formatSoles(pricing.subtotal)} />
+          <Row label="CANT. DE PRODUCTOS" value={units} />
+          <Row label="SUBTOTAL" value={formatSoles(pricing.subtotal)} />
           {pricing.discountTotal > 0 && (
             <Row
               className="text-emerald-700"
@@ -170,7 +171,7 @@ export function CheckoutDialog({
           )}
           {pricing.giftTotal > 0 && (
             <Row
-              className="text-orange-600"
+              className="text-blue-700"
               label="REGALO CUMPLEAÑOS"
               value={`−${formatSoles(pricing.giftTotal)}`}
             />
@@ -183,7 +184,7 @@ export function CheckoutDialog({
           )}
           {pricing.redeemTotal > 0 && (
             <Row
-              className="text-orange-600"
+              className="text-blue-700"
               label={`CANJE ${pricing.pointsRedeemed} PTS`}
               value={`−${formatSoles(pricing.redeemTotal)}`}
             />
@@ -215,8 +216,9 @@ export function CheckoutDialog({
           <p className="text-center text-[11px] text-neutral-500">
             ¡Gracias por su compra!
             <br />
-            Vista previa · al confirmar se emite e imprime la{" "}
-            {document.type === "factura" ? "factura" : "boleta"} electrónica
+            {document.type === "proforma"
+              ? "Vista previa · al confirmar se imprime la proforma (documento interno, no va a SUNAT)"
+              : `Vista previa · al confirmar se emite e imprime la ${document.type === "factura" ? "factura" : "boleta"} electrónica`}
           </p>
         </div>
 

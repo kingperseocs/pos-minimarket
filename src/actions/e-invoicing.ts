@@ -22,6 +22,7 @@ import {
 } from "@/application/use-cases/e-invoicing/notes";
 import { updateSettingsUseCase } from "@/application/use-cases/e-invoicing/settings";
 import { idSchema } from "@/application/validation/id";
+import type { SaleDocumentType } from "@/domain/entities/sale-document";
 import { can } from "@/domain/entities/user";
 import { ValidationError } from "@/domain/errors";
 import { requirePermission } from "@/infrastructure/auth/guards";
@@ -45,7 +46,7 @@ async function ownedDocument(id: number, actor: Actor) {
 }
 
 function revalidateDocuments() {
-  revalidatePath("/admin/comprobantes", "layout");
+  revalidatePath("/admin/sales", "layout");
   revalidatePath("/pos/comprobantes");
 }
 
@@ -137,7 +138,7 @@ export async function debitNoteFor(id: number, input: unknown) {
 
 export interface DocumentDetail {
   id: number;
-  docType: "boleta" | "factura";
+  docType: SaleDocumentType;
   number: string | null;
   status: string;
   motorStatus: string | null;
@@ -223,7 +224,7 @@ export async function updateInvoicingSettings(input: unknown) {
   return runDataAction(async () => {
     await requireAdmin();
     const saved = await updateSettingsUseCase(eInvoicingSettingsRepository, input);
-    revalidatePath("/admin/comprobantes", "layout");
+    revalidatePath("/admin/sales", "layout");
     return saved;
   });
 }

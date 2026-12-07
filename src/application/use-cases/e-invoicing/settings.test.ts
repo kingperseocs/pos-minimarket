@@ -8,6 +8,7 @@ import { updateSettingsUseCase } from "./settings";
 const valid = {
   boletaSeries: "b002",
   facturaSeries: "F001",
+  proformaSeries: "p001",
   creditNoteBoletaSeries: "BC01",
   creditNoteFacturaSeries: "FC01",
   debitNoteBoletaSeries: "BD01",

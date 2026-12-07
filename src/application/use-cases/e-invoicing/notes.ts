@@ -40,6 +40,9 @@ function assertOwner(doc: SaleDocumentListItem, actor: Actor) {
 // Only a document SUNAT holds as valid can be annulled or noted.
 function assertValid(doc: SaleDocumentListItem | null): asserts doc is SaleDocumentListItem & { motorId: string } {
   if (!doc) throw new ValidationError("El comprobante no existe.");
+  if (doc.docType === "proforma") {
+    throw new ValidationError("Una proforma no lleva notas ni anulaciones de SUNAT.");
+  }
   if (doc.status !== "issued" || !doc.motorId) {
     throw new ValidationError("Solo se puede hacer sobre un comprobante emitido.");
   }

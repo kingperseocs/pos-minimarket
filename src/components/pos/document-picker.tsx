@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   SALE_DOCUMENT_TYPE_LABELS,
+  SALE_DOCUMENT_TYPES,
   type DocumentCustomer,
   type SaleDocumentRequest,
   type SaleDocumentType,
@@ -25,7 +26,8 @@ function isComplete(docType: "1" | "6", number: string): boolean {
   return docType === "1" ? /^\d{8}$/.test(number) : isValidRuc(number);
 }
 
-// Boleta (default) or factura. The DNI / RUC field is always there: empty
+// Boleta (default), factura or proforma (internal, never sent to SUNAT).
+// The DNI / RUC field is always there: empty
 // means "clientes varios" (boleta up to S/ 700). The name is looked up as soon
 // as the last digit is typed, and stays editable: offline, the cashier types it.
 export function DocumentPicker({
@@ -55,10 +57,10 @@ export function DocumentPicker({
     onChange({ type, customer: null });
   }
 
-  // An empty boleta customer is "clientes varios" (no customer at all).
+  // An empty boleta / proforma customer is "clientes varios" (no customer).
   function emit(next: DocumentCustomer) {
     const empty = !next.number && !next.name.trim() && !next.address?.trim();
-    onChange({ type: latest.current.type, customer: empty && latest.current.type === "boleta" ? null : next });
+    onChange({ type: latest.current.type, customer: empty && latest.current.type !== "factura" ? null : next });
   }
 
   function update(patch: Partial<DocumentCustomer>) {
@@ -111,9 +113,9 @@ export function DocumentPicker({
           if (selected) setType(selected);
         }}
         spacing={2}
-        className="grid w-full grid-cols-2"
+        className="grid w-full grid-cols-3"
       >
-        {(["boleta", "factura"] as const).map((type) => (
+        {SALE_DOCUMENT_TYPES.map((type) => (
           <ToggleGroupItem
             key={type}
             value={type}
@@ -130,7 +132,7 @@ export function DocumentPicker({
           <Label htmlFor="doc-number">
             {docType === "6"
               ? "RUC"
-              : total > BOLETA_ANONYMOUS_MAX
+              : value.type === "boleta" && total > BOLETA_ANONYMOUS_MAX
                 ? "DNI (obligatorio, más de S/ 700)"
                 : "DNI (opcional)"}
           </Label>

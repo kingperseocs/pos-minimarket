@@ -4,7 +4,9 @@ import { MotorRejectedError, MotorUnavailableError } from "@/domain/errors";
 import type { MotorFileKind, MotorPdfFormat } from "@/domain/repositories/e-invoicing-gateway";
 import { userWithPermission } from "@/infrastructure/auth/guards";
 import { eInvoicingGateway } from "@/infrastructure/e-invoicing";
-import { saleDocumentRepository } from "@/infrastructure/repositories";
+import { BUSINESS } from "@/lib/business";
+import { renderProformaTicket } from "@/infrastructure/printing/proforma-ticket";
+import { saleDocumentRepository, saleRepository } from "@/infrastructure/repositories";
 
 const KINDS: MotorFileKind[] = ["pdf", "xml", "cdr"];
 const FORMATS: MotorPdfFormat[] = ["ticket", "a4", "a5"];
@@ -24,11 +26,14 @@ export async function GET(request: Request, ctx: RouteContext<"/api/e-invoicing/
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
   const doc = await saleDocumentRepository.findById(documentId);
-  if (!doc || !doc.motorId) {
+  // A cashier gets the files of the sales they charged; the admin, any.
+  if (!doc || (!can(user.role, "manage") && doc.cashierId !== user.id)) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
-  // A cashier gets the files of the sales they charged; the admin, any.
-  if (!can(user.role, "manage") && doc.cashierId !== user.id) {
+  if (doc.docType === "proforma") {
+    return proformaFile(doc, kind as MotorFileKind);
+  }
+  if (!doc.motorId) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
@@ -51,4 +56,43 @@ export async function GET(request: Request, ctx: RouteContext<"/api/e-invoicing/
     }
     throw error;
   }
+}
+
+// A proforma is printed by the POS (80 mm HTML, any format asked); it has no
+// XML or CDR because it never goes to SUNAT.
+async function proformaFile(
+  doc: NonNullable<Awaited<ReturnType<typeof saleDocumentRepository.findById>>>,
+  kind: MotorFileKind,
+) {
+  if (kind !== "pdf") {
+    return NextResponse.json({ error: "Una proforma no tiene XML ni CDR: no se envía a SUNAT." }, { status: 404 });
+  }
+  const sale = await saleRepository.findById(doc.saleId);
+  if (!sale || !doc.number) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+  const body = renderProformaTicket({
+    business: BUSINESS,
+    number: doc.number,
+    issuedAt: doc.issuedAt ?? doc.soldAt,
+    cashierName: doc.cashierName,
+    customerName: doc.customerName,
+    customerDocNumber: doc.customerDocNumber,
+    paymentType: sale.paymentType,
+    items: sale.items.map((item) => ({
+      productName: item.productName,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      lineTotal: item.lineTotal,
+    })),
+    discounts: Math.max(0, sale.subtotal - sale.total),
+    total: sale.total,
+  });
+  return new Response(body, {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "private, no-store",
+      "Content-Disposition": `inline; filename="${doc.number}.html"`,
+    },
+  });
 }

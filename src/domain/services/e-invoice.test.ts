@@ -144,9 +144,10 @@ describe("documentCustomerFields", () => {
 
 describe("seriesFor and lineAffectation", () => {
   it("picks the series by type", () => {
-    const settings = { boletaSeries: "B001", facturaSeries: "F001" };
+    const settings = { boletaSeries: "B001", facturaSeries: "F001", proformaSeries: "P001" };
     assert.equal(seriesFor("boleta", settings), "B001");
     assert.equal(seriesFor("factura", settings), "F001");
+    assert.equal(seriesFor("proforma", settings), "P001");
   });
 
   it("the global override wins over the product", () => {
@@ -202,6 +203,28 @@ describe("buildIssueRequest", () => {
 });
 
 describe("planSaleDocument", () => {
+  it("a proforma is issued at once, without SUNAT review or the S/ 700 limit", () => {
+    const doc = planSaleDocument(sale({ total: 900, discountTotal: 5, rounding: -0.3 }), { type: "proforma" });
+    assert.equal(doc.docType, "proforma");
+    assert.equal(doc.status, "issued");
+    assert.deepEqual(doc.reviewReasons, []);
+    assert.equal(doc.customerDocType, "0");
+  });
+
+  it("a proforma keeps a valid customer and drops an invalid one", () => {
+    const kept = planSaleDocument(sale(), {
+      type: "proforma",
+      customer: { docType: "1", number: "12345678", name: "Juan Pérez" },
+    });
+    assert.equal(kept.customerDocNumber, "12345678");
+    const dropped = planSaleDocument(sale(), {
+      type: "proforma",
+      customer: { docType: "1", number: "123", name: "Juan" },
+    });
+    assert.equal(dropped.customerDocType, "0");
+    assert.equal(dropped.status, "issued");
+  });
+
   it("without a request it is an anonymous boleta keyed by the sale uuid", () => {
     const doc = planSaleDocument(sale(), undefined);
     assert.equal(doc.docType, "boleta");

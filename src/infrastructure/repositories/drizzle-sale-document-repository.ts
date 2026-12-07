@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, lte, ne, or, sql } from "drizzle-orm";
 import type {
   CustomerDocType,
   IgvAffectation,
@@ -77,6 +77,8 @@ const voidSent = sql<boolean>`exists (
 // below the attempt limit, and automatic emission is on.
 function due(maxAttempts: number) {
   return and(
+    // Proformas are internal: the motor never sees them.
+    ne(saleDocuments.docType, "proforma"),
     or(
       inArray(saleDocuments.status, ["queued", "failed"]),
       and(eq(saleDocuments.status, "sending"), lt(saleDocuments.lockedUntil, sql`now()`)),

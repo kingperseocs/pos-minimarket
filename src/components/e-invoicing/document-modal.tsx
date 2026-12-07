@@ -46,7 +46,11 @@ const OUTCOMES = {
   skipped: "Ya se está enviando o no le toca todavía.",
 } as const;
 
-export const FULL_TYPE_LABELS = { boleta: "Boleta de Venta Electrónica", factura: "Factura Electrónica" } as const;
+export const FULL_TYPE_LABELS = {
+  boleta: "Boleta de Venta Electrónica",
+  factura: "Factura Electrónica",
+  proforma: "Proforma (interna)",
+} as const;
 
 const FORMATS = [
   { value: "ticket", label: "Ticket 80 mm" },
@@ -239,7 +243,9 @@ export function DocumentModal({ documentId, onClose }: { documentId: number | nu
           showCloseButton={false}
         >
           <div className="flex items-center justify-between bg-primary px-5 py-4 text-primary-foreground">
-            <DialogTitle className="text-lg font-semibold">Comprobante electrónico</DialogTitle>
+            <DialogTitle className="text-lg font-semibold">
+              {detail?.docType === "proforma" ? "Proforma" : "Comprobante electrónico"}
+            </DialogTitle>
             <DialogClose
               aria-label="Cerrar"
               className="rounded-full p-1 text-primary-foreground transition hover:bg-primary-foreground/15"
@@ -287,7 +293,9 @@ export function DocumentModal({ documentId, onClose }: { documentId: number | nu
                     <div>
                       <dt className="font-medium uppercase">Estado SUNAT</dt>
                       <dd className="text-muted-foreground uppercase">
-                        {status === "issued"
+                        {detail.docType === "proforma"
+                          ? "No va a SUNAT (documento interno)"
+                          : status === "issued"
                           ? (detail.motorStatus ?? "Enviado")
                           : status
                             ? SALE_DOCUMENT_STATUS_LABELS[status]
@@ -442,6 +450,12 @@ export function DocumentModal({ documentId, onClose }: { documentId: number | nu
                   >
                     Dar de baja (anular)
                   </ActionButton>
+                </div>
+              )}
+              {detail.docType === "proforma" && detail.number && (
+                <div className="grid grid-cols-2 gap-2">
+                  <ActionButton onClick={() => openDocumentPdf(detail.id, "ticket")}>Visualizar</ActionButton>
+                  <ActionButton onClick={() => void print("ticket")}>Imprimir</ActionButton>
                 </div>
               )}
               {detail.valid && !detail.voidPending && !detail.canVoid && (

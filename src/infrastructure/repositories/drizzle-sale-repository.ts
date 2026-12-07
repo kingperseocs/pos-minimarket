@@ -1,7 +1,8 @@
 import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import type { AuditFlag } from "@/domain/entities/audit";
 import type { Sale, SaleRecord } from "@/domain/entities/sale";
-import type { NewSaleDocument } from "@/domain/entities/sale-document";
+import { formatProformaNumber, type NewSaleDocument } from "@/domain/entities/sale-document";
+import { seriesFor } from "@/domain/services/e-invoice";
 import type { SaleRepository } from "@/domain/repositories/sale-repository";
 import { db } from "@/infrastructure/db/client";
 import {
@@ -63,6 +64,7 @@ function toSale(row: SaleRow): Sale {
       discountAmount: Number(item.discountAmount),
       isGift: item.isGift,
       captureSource: item.captureSource,
+      unitCost: item.unitCost === null ? null : Number(item.unitCost),
     })),
   };
 }
@@ -148,19 +150,36 @@ export class DrizzleSaleRepository implements SaleRepository {
         // The series in force when the sale reached the server.
         const [settings] = await tx
           .select({
-            boleta: eInvoicingSettings.boletaSeries,
-            factura: eInvoicingSettings.facturaSeries,
+            boletaSeries: eInvoicingSettings.boletaSeries,
+            facturaSeries: eInvoicingSettings.facturaSeries,
+            proformaSeries: eInvoicingSettings.proformaSeries,
           })
           .from(eInvoicingSettings)
           .where(eq(eInvoicingSettings.id, 1));
+        const series = seriesFor(
+          document.docType,
+          settings ?? { boletaSeries: "B001", facturaSeries: "F001", proformaSeries: "P001" },
+        );
+        // A proforma is numbered here, in the sale's transaction: the lock
+        // makes two tills syncing at once take consecutive numbers.
+        let proformaNumber: string | null = null;
+        if (document.docType === "proforma") {
+          await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"proforma:" + series}))`);
+          const [last] = await tx
+            .select({
+              max: sql<number>`coalesce(max(split_part(${saleDocuments.number}, '-', 2)::int), 0)`,
+            })
+            .from(saleDocuments)
+            .where(and(eq(saleDocuments.docType, "proforma"), eq(saleDocuments.series, series)));
+          proformaNumber = formatProformaNumber(series, Number(last?.max ?? 0) + 1);
+        }
         await tx.insert(saleDocuments).values({
           saleId,
           saleUuid: record.uuid,
           docType: document.docType,
-          series:
-            document.docType === "factura"
-              ? (settings?.factura ?? "F001")
-              : (settings?.boleta ?? "B001"),
+          series,
+          number: proformaNumber,
+          issuedAt: proformaNumber ? sql`now()` : null,
           customerDocType: document.customerDocType,
           customerDocNumber: document.customerDocNumber,
           customerName: document.customerName,

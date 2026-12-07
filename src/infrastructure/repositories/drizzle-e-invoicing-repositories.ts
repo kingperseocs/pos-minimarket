@@ -40,6 +40,7 @@ export class DrizzleSaleDocumentNoteRepository implements SaleDocumentNoteReposi
 const DEFAULTS: EInvoicingSettings = {
   boletaSeries: "B001",
   facturaSeries: "F001",
+  proformaSeries: "P001",
   creditNoteBoletaSeries: "BC01",
   creditNoteFacturaSeries: "FC01",
   debitNoteBoletaSeries: "BD01",
@@ -55,6 +56,7 @@ export class DrizzleEInvoicingSettingsRepository implements EInvoicingSettingsRe
     return {
       boletaSeries: row.boletaSeries,
       facturaSeries: row.facturaSeries,
+      proformaSeries: row.proformaSeries,
       creditNoteBoletaSeries: row.creditNoteBoletaSeries,
       creditNoteFacturaSeries: row.creditNoteFacturaSeries,
       debitNoteBoletaSeries: row.debitNoteBoletaSeries,

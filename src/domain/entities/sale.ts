@@ -92,6 +92,8 @@ export interface SaleRecord {
 export interface SaleItem extends SaleItemInput {
   id: number;
   saleId: number;
+  // Product cost per unit when it was sold (null: no cost was set).
+  unitCost?: number | null;
 }
 
 export interface Sale {

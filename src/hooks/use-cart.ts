@@ -8,6 +8,13 @@ import {
 } from "@/domain/value-objects/capture-source";
 import { round2 } from "@/domain/value-objects/money";
 
+// A kiosk line never needs more units than this; keeps typos (1000) out.
+export const MAX_LINE_QUANTITY = 100;
+
+export function clampLineQuantity(quantity: number): number {
+  return Math.min(MAX_LINE_QUANTITY, Math.max(0, Math.trunc(quantity)));
+}
+
 export function useCart() {
   const [items, setItems] = useState<CartItem[]>([]);
 
@@ -23,7 +30,7 @@ export function useCart() {
           item.productId === product.id
             ? {
                 ...item,
-                quantity: item.quantity + 1,
+                quantity: clampLineQuantity(item.quantity + 1),
                 captureSource: mergeCaptureSources([item.captureSource, source]) ?? source,
               }
             : item,
@@ -43,7 +50,8 @@ export function useCart() {
     });
   }
 
-  function setQuantity(productId: number, quantity: number) {
+  function setQuantity(productId: number, requested: number) {
+    const quantity = clampLineQuantity(requested);
     if (quantity <= 0) {
       removeItem(productId);
       return;
