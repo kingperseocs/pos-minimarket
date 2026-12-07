@@ -1,5 +1,6 @@
-import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 import type {
+  AuditEvent,
   AuditEventInput,
   AuditEventType,
   AuditFlag,
@@ -8,13 +9,15 @@ import type {
 import type { AuditRepository } from "@/domain/repositories/audit-repository";
 import { db } from "@/infrastructure/db/client";
 import { auditEvents, sales, users, workers } from "@/infrastructure/db/schema";
+import { requestIp } from "@/infrastructure/http/request-ip";
 
 // OFFLINE_VERIFIED alone is informative, not suspicious: a sale "is flagged"
 // only if it has any other flag.
 const isFlagged = sql`cardinality(array_remove(${sales.auditFlags}, 'OFFLINE_VERIFIED')) > 0`;
 
-function toRow(event: AuditEventInput) {
+async function toRow(event: AuditEventInput) {
   return {
+    ip: event.ip !== undefined ? event.ip : await requestIp(),
     type: event.type,
     actorId: event.actorId,
     workerId: event.workerId ?? null,
@@ -24,15 +27,53 @@ function toRow(event: AuditEventInput) {
   };
 }
 
+// The columns every audit list shows: the event, who did it, which worker.
+const eventColumns = {
+  event: auditEvents,
+  actorName: users.name,
+  workerName: workers.fullName,
+  workerDni: workers.dni,
+  workerCompany: workers.company,
+  actorRole: users.role,
+};
+
+type EventRow = {
+  event: typeof auditEvents.$inferSelect;
+  actorName: string | null;
+  workerName: string | null;
+  workerDni: string | null;
+  workerCompany: string | null;
+  actorRole: string | null;
+};
+
+function toEvent({ event, actorName, actorRole, workerName, workerDni, workerCompany }: EventRow): AuditEvent {
+  return {
+    id: event.id,
+    type: event.type as AuditEventType,
+    actorId: event.actorId,
+    actorName,
+    workerId: event.workerId,
+    workerName,
+    workerDni,
+    workerCompany,
+    actorRole,
+    saleUuid: event.saleUuid,
+    payload: event.payload,
+    ip: event.ip,
+    occurredAt: event.occurredAt,
+    createdAt: event.createdAt,
+  };
+}
+
 export class DrizzleAuditRepository implements AuditRepository {
   async record(event: AuditEventInput) {
-    await db.insert(auditEvents).values(toRow(event));
+    await db.insert(auditEvents).values(await toRow(event));
   }
 
   async recordWithUuid(uuid: string, event: AuditEventInput) {
     await db
       .insert(auditEvents)
-      .values({ uuid, ...toRow(event) })
+      .values({ uuid, ...(await toRow(event)) })
       .onConflictDoNothing({ target: auditEvents.uuid });
   }
 
@@ -43,14 +84,7 @@ export class DrizzleAuditRepository implements AuditRepository {
     limit: number;
   }) {
     const rows = await db
-      .select({
-        event: auditEvents,
-        actorName: users.name,
-        workerName: workers.fullName,
-        workerDni: workers.dni,
-        workerCompany: workers.company,
-        actorRole: users.role,
-      })
+      .select(eventColumns)
       .from(auditEvents)
       .leftJoin(users, eq(auditEvents.actorId, users.id))
       .leftJoin(workers, eq(auditEvents.workerId, workers.id))
@@ -64,21 +98,58 @@ export class DrizzleAuditRepository implements AuditRepository {
       .orderBy(desc(auditEvents.occurredAt))
       .limit(filter.limit);
 
-    return rows.map(({ event, actorName, actorRole, workerName, workerDni, workerCompany }) => ({
-      id: event.id,
-      type: event.type as AuditEventType,
-      actorId: event.actorId,
-      actorName,
-      workerId: event.workerId,
-      workerName,
-      workerDni,
-      workerCompany,
-      actorRole,
-      saleUuid: event.saleUuid,
-      payload: event.payload,
-      occurredAt: event.occurredAt,
-      createdAt: event.createdAt,
-    }));
+    return rows.map(toEvent);
+  }
+
+  async pageEvents(filter: {
+    from: Date;
+    to: Date;
+    types?: AuditEventType[];
+    search?: string;
+    searchTypes?: AuditEventType[];
+    offset: number;
+    limit: number;
+  }) {
+    let searchCondition: SQL | undefined;
+    if (filter.search) {
+      // The text is matched literally: % and _ are not wildcards here.
+      const escaped = filter.search.replace(/[\\%_]/g, (c) => "\\" + c);
+      const pattern = `%${escaped}%`;
+      searchCondition = or(
+        ilike(users.name, pattern),
+        ilike(users.username, pattern),
+        ilike(workers.fullName, pattern),
+        ilike(workers.dni, pattern),
+        ilike(auditEvents.ip, pattern),
+        ilike(sql`${auditEvents.payload}::text`, pattern),
+        filter.searchTypes?.length ? inArray(auditEvents.type, filter.searchTypes) : undefined,
+      );
+    }
+    const where = and(
+      gte(auditEvents.occurredAt, filter.from),
+      lte(auditEvents.occurredAt, filter.to),
+      filter.types ? inArray(auditEvents.type, filter.types.length ? filter.types : ["-"]) : undefined,
+      searchCondition,
+    );
+
+    const [rows, [{ total }]] = await Promise.all([
+      db
+        .select(eventColumns)
+        .from(auditEvents)
+        .leftJoin(users, eq(auditEvents.actorId, users.id))
+        .leftJoin(workers, eq(auditEvents.workerId, workers.id))
+        .where(where)
+        .orderBy(desc(auditEvents.occurredAt), desc(auditEvents.id))
+        .offset(filter.offset)
+        .limit(filter.limit),
+      db
+        .select({ total: count() })
+        .from(auditEvents)
+        .leftJoin(users, eq(auditEvents.actorId, users.id))
+        .leftJoin(workers, eq(auditEvents.workerId, workers.id))
+        .where(where),
+    ]);
+    return { rows: rows.map(toEvent), total };
   }
 
   async countStatementFailuresSince(workerId: number, since: Date) {

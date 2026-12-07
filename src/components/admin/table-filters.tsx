@@ -23,8 +23,9 @@ import { cn } from "@/lib/utils";
 const ALL = "all";
 
 // Writes one search param (or removes it) keeping the others, without
-// adding a history entry per keystroke.
-function useParamWriter() {
+// adding a history entry per keystroke. A new filter starts again from the
+// first page (tables paginated on the server keep it in ?pagina).
+export function useParamWriter() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -34,6 +35,7 @@ function useParamWriter() {
     const next = new URLSearchParams(params.toString());
     if (value) next.set(name, value);
     else next.delete(name);
+    if (name !== "pagina") next.delete("pagina");
     // The old alias of ?categoria (links from before the filters).
     if (name === "categoria") next.delete("category");
     const query = next.toString();

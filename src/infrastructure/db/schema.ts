@@ -1238,6 +1238,9 @@ export const auditEvents = pgTable(
       .notNull()
       .default({}),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    // Where the request came from (x-forwarded-for); null for events synced
+    // from the till without a request of their own, and for older rows.
+    ip: text("ip"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

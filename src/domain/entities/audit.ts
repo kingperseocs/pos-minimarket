@@ -138,7 +138,10 @@ export type AuditEventType =
   | "receipt_paid"
   | "receipt_unpaid"
   | "goods_received"
-  | "receipt_invoiced";
+  | "receipt_invoiced"
+  | "user_login"
+  | "user_login_failed"
+  | "user_logout";
 
 export const AUDIT_EVENT_LABELS: Record<AuditEventType, string> = {
   worker_pin_failed: "Clave incorrecta",
@@ -180,6 +183,9 @@ export const AUDIT_EVENT_LABELS: Record<AuditEventType, string> = {
   receipt_unpaid: "Pago de factura deshecho",
   goods_received: "Mercadería recibida en Almacén",
   receipt_invoiced: "Factura de proveedor registrada",
+  user_login: "Inició sesión",
+  user_login_failed: "Intento de inicio de sesión fallido",
+  user_logout: "Cerró sesión",
 };
 
 // Everything that happened to a worker's record: who registered, edited,
@@ -226,6 +232,8 @@ export interface AuditEventInput {
   saleUuid?: string | null;
   payload?: Record<string, unknown>;
   occurredAt: Date;
+  // Taken from the request when not given.
+  ip?: string | null;
 }
 
 export interface AuditEvent extends Required<Omit<AuditEventInput, "payload">> {
@@ -236,6 +244,7 @@ export interface AuditEvent extends Required<Omit<AuditEventInput, "payload">> {
   workerCompany: string | null;
   actorRole: string | null;
   payload: Record<string, unknown>;
+  ip: string | null;
   createdAt: Date;
 }
 
