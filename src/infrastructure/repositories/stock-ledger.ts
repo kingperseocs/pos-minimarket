@@ -8,6 +8,7 @@ import type { db } from "@/infrastructure/db/client";
 import {
   auditEvents,
   locations,
+  products,
   stockLevels,
   stockLots,
   stockMovements,
@@ -164,14 +165,17 @@ export interface SaleStockProduct {
 // Sold units leave the shop floor. A sale is never blocked for lack of
 // stock (it may have been made offline): the balance goes negative and the
 // admin is alerted, since it means a transfer or a count was not recorded.
+// Every product sold moves stock, even one whose stock was never loaded: the
+// sale starts tracking it, so it shows up (negative) in Inventario and in the
+// daily count, and its first count sets the real balance.
 export async function moveStockForSale(
   tx: Tx,
   record: SaleRecord,
   saleId: number,
   catalog: Map<number, SaleStockProduct>,
 ) {
-  const tracked = [...aggregateQuantities(record.items)].filter(
-    ([productId]) => catalog.get(productId)?.trackStock,
+  const tracked = [...aggregateQuantities(record.items)].filter(([productId]) =>
+    catalog.has(productId),
   );
   if (tracked.length === 0) return;
 
@@ -214,7 +218,17 @@ export async function moveStockForSale(
       }
     }
 
-    if (balance !== null && balance < 0) {
+    if (balance !== null && !product.trackStock) {
+      await tx
+        .update(products)
+        .set({ trackStock: true, updatedAt: new Date() })
+        .where(eq(products.id, productId));
+    }
+
+    // Only for a product whose stock was loaded: one never received nor
+    // counted would raise an event per sale; Inventario already lists it as
+    // sold without stock until it is counted.
+    if (balance !== null && balance < 0 && product.trackStock) {
       await tx.insert(auditEvents).values({
         type: "sold_without_stock",
         actorId: record.cashierId,

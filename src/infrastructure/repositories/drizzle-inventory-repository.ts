@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, gt, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lte, notInArray, sql } from "drizzle-orm";
 import type {
   ExpiringLot,
   LocationKind,
@@ -210,6 +210,8 @@ export class DrizzleInventoryRepository implements InventoryRepository {
         )
         .for("update");
 
+      // Sales move stock even before any was loaded: they don't make the
+      // first count an adjustment, it is still the opening stock.
       const [previous] = await tx
         .select({ id: stockMovements.id })
         .from(stockMovements)
@@ -217,6 +219,7 @@ export class DrizzleInventoryRepository implements InventoryRepository {
           and(
             eq(stockMovements.productId, data.productId),
             eq(stockMovements.locationId, data.locationId),
+            notInArray(stockMovements.type, ["sale", "sale_void"]),
           ),
         )
         .limit(1);
