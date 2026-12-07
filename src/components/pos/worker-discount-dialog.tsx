@@ -41,6 +41,8 @@ import type { CachedPolicy, CachedWorker } from "@/infrastructure/offline/types"
 import { formatSoles } from "@/lib/money";
 import { discountUnitsLeft, unitsPerDayOf } from "@/domain/services/sale-pricing";
 import { cn } from "@/lib/utils";
+import { badgePhotoErrorMessage, prepareBadgePhoto } from "@/lib/badge-photo";
+import { BadgePhotoPicker } from "@/components/badge-photo-picker";
 
 // The worker identified at the till, attached to the current sale only.
 export type AppliedWorker = {
@@ -84,6 +86,29 @@ export function WorkerDiscountDialog({
   const [company, setCompany] = useState("");
   const [birthDate, setBirthDate] = useState<string | null>(null);
   const [nameLookup, setNameLookup] = useState<NameLookup>("loading");
+  // Photo of the airport badge (fotocheck), mandatory for new registrations.
+  const [badgePhoto, setBadgePhoto] = useState<{ blob: Blob; preview: string } | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+
+  function replaceBadgePhoto(next: { blob: Blob; preview: string } | null) {
+    setBadgePhoto((previous) => {
+      if (previous) URL.revokeObjectURL(previous.preview);
+      return next;
+    });
+  }
+
+  async function handleBadgeFile(file: File) {
+    setPhotoBusy(true);
+    try {
+      const blob = await prepareBadgePhoto(file);
+      setFormError(null);
+      replaceBadgePhoto({ blob, preview: URL.createObjectURL(blob) });
+    } catch (error) {
+      setFormError(badgePhotoErrorMessage(error));
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
 
   function reset() {
     setStep({ name: "dni" });
@@ -93,6 +118,7 @@ export function WorkerDiscountDialog({
     setFullName("");
     setCompany("");
     setBirthDate(null);
+    replaceBadgePhoto(null);
   }
 
   function handleOpenChange(next: boolean) {
@@ -246,6 +272,10 @@ export function WorkerDiscountDialog({
       setFormError("Revisa la fecha de nacimiento (día/mes/año, como en su DNI).");
       return;
     }
+    if (!badgePhoto) {
+      setFormError("Toma la foto del fotocheck del trabajador.");
+      return;
+    }
 
     setBusy(true);
     try {
@@ -261,6 +291,8 @@ export function WorkerDiscountDialog({
           nameSource: nameLookup === "api" ? "api" : "manual",
           company: company.trim(),
           birthDate,
+          // Uploaded before the registration, now or when the internet returns.
+          photo: badgePhoto.blob,
           occurredAt: new Date().toISOString(),
         },
       });
@@ -431,13 +463,37 @@ export function WorkerDiscountDialog({
               </p>
             </div>
 
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="worker-badge-photo">Foto del fotocheck</Label>
+              {badgePhoto && (
+                // eslint-disable-next-line @next/next/no-img-element -- local preview (blob URL)
+                <img
+                  src={badgePhoto.preview}
+                  alt="Foto del fotocheck"
+                  className="h-28 w-24 rounded-md border object-cover"
+                />
+              )}
+              <BadgePhotoPicker
+                id="worker-badge-photo"
+                busy={photoBusy}
+                disabled={busy}
+                hasPhoto={badgePhoto !== null}
+                onFile={(file) => void handleBadgeFile(file)}
+              />
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <IdCardIcon className="size-3.5" aria-hidden />
+                Tómala con la cámara o súbela de la galería (por ejemplo, descargada de WhatsApp).
+                Que se vean su rostro y su nombre.
+              </p>
+            </div>
+
             {formError && (
               <Notice tone="danger" icon={AlertTriangleIcon} title="No se pudo registrar">
                 {formError}
               </Notice>
             )}
 
-            <Button type="submit" className="h-12 text-base" disabled={busy || nameLookup === "loading"}>
+            <Button type="submit" className="h-12 text-base" disabled={busy || photoBusy || nameLookup === "loading"}>
               {busy ? <Loader2Icon className="animate-spin" /> : <UserPlusIcon />}
               Registrar trabajador
             </Button>
@@ -501,9 +557,7 @@ function ConfirmWorker({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-3 rounded-xl border bg-muted/30 p-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-          <BadgeCheckIcon className="size-5" aria-hidden />
-        </span>
+        <BadgePhoto url={worker.badgePhotoUrl ?? null} />
         <div className="min-w-0 leading-tight">
           <p className="truncate font-semibold">{worker.fullName}</p>
           <p className="truncate text-sm text-muted-foreground">
@@ -513,7 +567,7 @@ function ConfirmWorker({
       </div>
       <p className="flex items-start gap-2 text-sm text-muted-foreground">
         <IdCardIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-        Verifica que el nombre coincida con su fotocheck.
+        Verifica que la persona y el nombre coincidan con su fotocheck.
       </p>
 
       {birthday && (
@@ -543,6 +597,31 @@ function ConfirmWorker({
         Otro DNI
       </Button>
     </div>
+  );
+}
+
+// The badge photo taken at registration, to compare with the person. Workers
+// registered before photos existed (or no internet to load it) show a note.
+function BadgePhoto({ url }: { url: string | null }) {
+  const [failed, setFailed] = useState(false);
+  if (!url || failed) {
+    return (
+      <span className="flex h-24 w-20 shrink-0 flex-col items-center justify-center gap-1 rounded-md border border-dashed bg-background px-1 text-center text-[11px] leading-tight text-muted-foreground">
+        <BadgeCheckIcon className="size-5 text-primary" aria-hidden />
+        Sin foto del fotocheck
+      </span>
+    );
+  }
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" className="shrink-0">
+      {/* eslint-disable-next-line @next/next/no-img-element -- served by our own image route */}
+      <img
+        src={url}
+        alt="Foto del fotocheck"
+        className="h-24 w-20 rounded-md border object-cover"
+        onError={() => setFailed(true)}
+      />
+    </a>
   );
 }
 

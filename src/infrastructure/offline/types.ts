@@ -59,6 +59,8 @@ export type CachedWorker = {
   fullName: string;
   company: string;
   birthDate: string | null;
+  // Missing on snapshots cached before badge photos existed.
+  badgePhotoUrl?: string | null;
   status: WorkerStatus;
   pointsBalance: number;
   usage: WorkerDiscountUsage;

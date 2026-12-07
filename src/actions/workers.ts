@@ -8,6 +8,7 @@ import {
   refreshWorkerNameUseCase,
   setWorkerStatusUseCase,
   updateWorkerBirthDateUseCase,
+  updateWorkerUseCase,
   type WorkerAction,
 } from "@/application/use-cases/workers/manage-workers";
 import { idSchema } from "@/application/validation/id";
@@ -91,4 +92,13 @@ export async function updateDiscountPolicy(input: unknown) {
 // with a lockout after several wrong attempts.
 export async function getMyPoints(input: unknown) {
   return runDataAction(() => getWorkerStatementUseCase(workerDeps, input));
+}
+
+// DNI, name, company and birth date, from the row's "Editar".
+export async function updateWorker(input: unknown) {
+  return runAction(async () => {
+    const admin = await requireAdmin();
+    await updateWorkerUseCase(workerDeps, input, admin.id);
+    revalidateWorkerViews();
+  });
 }

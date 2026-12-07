@@ -110,6 +110,7 @@ export type AuditEventType =
   | "worker_suspended"
   | "worker_reactivated"
   | "worker_name_updated"
+  | "worker_updated"
   | "policy_changed"
   | "promo_discount_changed"
   | "goal_changed"
@@ -150,6 +151,7 @@ export const AUDIT_EVENT_LABELS: Record<AuditEventType, string> = {
   worker_suspended: "Trabajador suspendido",
   worker_reactivated: "Trabajador reactivado",
   worker_name_updated: "Nombre corregido con RENIEC",
+  worker_updated: "Datos del trabajador editados",
   policy_changed: "Descuento modificado",
   promo_discount_changed: "Descuento % modificado",
   goal_changed: "Meta mensual de ventas modificada",
@@ -179,6 +181,23 @@ export const AUDIT_EVENT_LABELS: Record<AuditEventType, string> = {
   goods_received: "Mercadería recibida en Almacén",
   receipt_invoiced: "Factura de proveedor registrada",
 };
+
+// Everything that happened to a worker's record: who registered, edited,
+// approved, suspended… them, plus failed "Mis puntos" logins. The workers
+// page exports it as the "Historial" spreadsheet.
+export const WORKER_AUDIT_EVENTS: AuditEventType[] = [
+  "worker_registered",
+  "worker_approved",
+  "worker_rejected",
+  "worker_suspended",
+  "worker_reactivated",
+  "worker_updated",
+  "worker_name_updated",
+  "worker_birth_date_updated",
+  "worker_pin_failed",
+  "worker_pin_reset_requested",
+  "worker_statement_failed",
+];
 
 export const ATTENDANCE_AUDIT_EVENTS: AuditEventType[] = [
   "attendance_clock_in",
@@ -214,6 +233,8 @@ export interface AuditEvent extends Required<Omit<AuditEventInput, "payload">> {
   actorName: string | null;
   workerName: string | null;
   workerDni: string | null;
+  workerCompany: string | null;
+  actorRole: string | null;
   payload: Record<string, unknown>;
   createdAt: Date;
 }

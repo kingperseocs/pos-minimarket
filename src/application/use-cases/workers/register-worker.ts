@@ -55,6 +55,7 @@ export async function registerWorkerUseCase(
     nameSource,
     company: data.company,
     birthDate: data.birthDate,
+    badgePhotoKey: data.badgePhotoKey ?? null,
     registeredById: actorId,
   });
 

@@ -1,5 +1,6 @@
 import { INVOICE_PHOTO_PREFIX } from "@/application/use-cases/inventory/upload-invoice-photo";
 import { PRODUCT_IMAGE_PREFIX } from "@/application/use-cases/products/upload-product-image";
+import { isBadgePhotoKey } from "@/domain/entities/worker";
 import { userWithPermission } from "@/infrastructure/auth/guards";
 import { imageStorage } from "@/infrastructure/storage";
 
@@ -16,10 +17,15 @@ export async function GET(
   const key = (await ctx.params).key.join("/");
   const isProduct = key.startsWith(PRODUCT_IMAGE_PREFIX) && PRODUCT_KEY.test(key);
   const isInvoice = key.startsWith(INVOICE_PHOTO_PREFIX) && INVOICE_KEY.test(key);
-  if (!isProduct && !isInvoice) return new Response("Not found", { status: 404 });
+  const isBadge = isBadgePhotoKey(key);
+  if (!isProduct && !isInvoice && !isBadge) return new Response("Not found", { status: 404 });
 
   // Invoices show prices and tax ids: only the admin and the Almacén.
   if (isInvoice && !(await userWithPermission("stock"))) {
+    return new Response("Not found", { status: 404 });
+  }
+  // Badges carry a face and personal data: signed-in staff only.
+  if (isBadge && !(await userWithPermission("sell"))) {
     return new Response("Not found", { status: 404 });
   }
 
@@ -33,8 +39,8 @@ export async function GET(
         ? { "Content-Length": String(image.contentLength) }
         : {}),
       // Keys are random and never overwritten, so the bytes never change.
-      // Invoices stay out of shared caches.
-      "Cache-Control": isInvoice
+      // Invoices and badges stay out of shared caches.
+      "Cache-Control": isInvoice || isBadge
         ? "private, max-age=31536000, immutable"
         : "public, max-age=31536000, immutable",
       "X-Content-Type-Options": "nosniff",

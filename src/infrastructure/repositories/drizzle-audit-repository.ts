@@ -48,6 +48,8 @@ export class DrizzleAuditRepository implements AuditRepository {
         actorName: users.name,
         workerName: workers.fullName,
         workerDni: workers.dni,
+        workerCompany: workers.company,
+        actorRole: users.role,
       })
       .from(auditEvents)
       .leftJoin(users, eq(auditEvents.actorId, users.id))
@@ -62,7 +64,7 @@ export class DrizzleAuditRepository implements AuditRepository {
       .orderBy(desc(auditEvents.occurredAt))
       .limit(filter.limit);
 
-    return rows.map(({ event, actorName, workerName, workerDni }) => ({
+    return rows.map(({ event, actorName, actorRole, workerName, workerDni, workerCompany }) => ({
       id: event.id,
       type: event.type as AuditEventType,
       actorId: event.actorId,
@@ -70,6 +72,8 @@ export class DrizzleAuditRepository implements AuditRepository {
       workerId: event.workerId,
       workerName,
       workerDni,
+      workerCompany,
+      actorRole,
       saleUuid: event.saleUuid,
       payload: event.payload,
       occurredAt: event.occurredAt,

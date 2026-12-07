@@ -14,7 +14,19 @@ export interface CreateWorkerData {
   nameSource: WorkerNameSource;
   company: string;
   birthDate: string;
+  // Optional only for registrations queued by older versions of the POS.
+  badgePhotoKey?: string | null;
   registeredById: number;
+}
+
+// What the admin can correct on a worker.
+export interface UpdateWorkerData {
+  dni: string;
+  fullName: string;
+  nameSource: WorkerNameSource;
+  company: string;
+  birthDate: string;
+  badgePhotoKey: string | null;
 }
 
 // What the POS keeps in IndexedDB to identify workers without internet.
@@ -24,6 +36,8 @@ export interface OfflineWorker {
   fullName: string;
   company: string;
   birthDate: string | null;
+  // Shown at the till to compare with the person; null when there is none.
+  badgePhotoUrl: string | null;
   status: WorkerStatus;
   pointsBalance: number;
   usage: WorkerDiscountUsage;
@@ -40,6 +54,7 @@ export interface WorkerRepository {
   setStatus(id: number, status: WorkerStatus, actorId: number): Promise<void>;
   updateName(id: number, fullName: string, nameSource: WorkerNameSource): Promise<void>;
   updateBirthDate(id: number, birthDate: string): Promise<void>;
+  update(id: number, data: UpdateWorkerData): Promise<void>;
   discountUsage(
     workerId: number,
     dayStart: Date,
