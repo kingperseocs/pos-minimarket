@@ -267,6 +267,27 @@
       "when": 1795377865400,
       "tag": "0037_e_invoicing",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796427749317,
+      "tag": "0038_supplier_orders_banks",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796611844133,
+      "tag": "0039_proforma",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796616126907,
+      "tag": "0040_worker_badge_photo",
+      "breakpoints": true
     }
   ]
 }

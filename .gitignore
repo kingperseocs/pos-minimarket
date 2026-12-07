@@ -51,3 +51,6 @@ next-env.d.ts
 
 # Local DB backups (contain password hashes)
 backups/
+
+# Configuración local de Claude Code (no se sube)
+.claude/

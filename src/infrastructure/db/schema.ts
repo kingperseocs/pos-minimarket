@@ -114,10 +114,12 @@ export const stockMovementTypeEnum = pgEnum("stock_movement_type", [
 // lines recorded before the reader existed.
 export const captureSourceEnum = pgEnum("capture_source", ["scan", "manual"]);
 
-// Electronic invoicing (the billing engine "motor" issues to SUNAT).
+// Electronic invoicing (the billing engine "motor" issues to SUNAT). A
+// proforma is internal: numbered by the POS, never sent to the motor.
 export const saleDocumentTypeEnum = pgEnum("sale_document_type", [
   "boleta",
   "factura",
+  "proforma",
 ]);
 // POS-side lifecycle of a sale's document (the outbox). The SUNAT verdict is
 // in motor_status: an "issued" document can still be PENDIENTE at SUNAT.
@@ -292,8 +294,9 @@ export const products = pgTable(
     priceCost: numeric("price_cost", { precision: 12, scale: 4 }),
     // Deprecated: stock lives in stock_levels, per location.
     stockQuantity: integer("stock_quantity"),
-    // Set on the product's first stock count. Sales only move stock of
-    // tracked products, so untracked ones never go negative by accident.
+    // Set on the product's first receipt, count or sale. Every sale moves
+    // stock, so a product sold before its stock was loaded goes negative
+    // until it is counted.
     trackStock: boolean("track_stock").notNull().default(false),
     // Overrides the category's tracks_expiry; null = follow the category.
     tracksExpiry: boolean("tracks_expiry"),
@@ -382,6 +385,14 @@ export const suppliers = pgTable("suppliers", {
   // Who to call about expired, missing or damaged goods.
   claimsContactName: text("claims_contact_name"),
   claimsPhone: text("claims_phone"),
+  // Weekdays the store places its order with the supplier (0 = Sunday … 6).
+  orderDays: integer("order_days")
+    .array()
+    .notNull()
+    .default(sql`'{}'::integer[]`),
+  // Usual window to place the order, "HH:MM" in store time.
+  orderTimeFrom: text("order_time_from"),
+  orderTimeTo: text("order_time_to"),
   // Weekdays the order is delivered to the store (0 = Sunday … 6).
   deliveryDays: integer("delivery_days")
     .array()
@@ -393,8 +404,9 @@ export const suppliers = pgTable("suppliers", {
   // Who brings the goods.
   driverName: text("driver_name"),
   driverPhone: text("driver_phone"),
-  // Payment: Yape/Plin (with its number) and credit (with its days). Bank
-  // accounts live in supplier_bank_accounts.
+  // Payment: banks it takes (free text, "BCP, BBVA"), Yape/Plin (with its
+  // number) and credit (with its days).
+  banks: text("banks"),
   acceptsYapePlin: boolean("accepts_yape_plin").notNull().default(false),
   yapePlinPhone: text("yape_plin_phone"),
   givesCredit: boolean("gives_credit").notNull().default(false),
@@ -410,26 +422,6 @@ export const suppliers = pgTable("suppliers", {
     .notNull()
     .defaultNow(),
 });
-
-// Bank accounts to pay a supplier by transfer. None = "no tiene cuentas".
-export const supplierBankAccounts = pgTable(
-  "supplier_bank_accounts",
-  {
-    id: integer("id_supplier_bank_account")
-      .primaryKey()
-      .generatedByDefaultAsIdentity(),
-    supplierId: integer("id_supplier")
-      .notNull()
-      .references(() => suppliers.id, { onDelete: "cascade" }),
-    bank: text("bank").notNull(),
-    accountNumber: text("account_number").notNull(),
-    // Código de cuenta interbancario (20 digits), optional.
-    cci: text("cci"),
-    // Order typed in the form.
-    sortOrder: integer("sort_order").notNull().default(0),
-  },
-  (table) => [index("supplier_bank_accounts_supplier_idx").on(table.supplierId)],
-);
 
 // Which categories each supplier delivers. Many-to-many: one supplier can
 // bring several categories, and one category comes from several suppliers.
@@ -464,6 +456,9 @@ export const workers = pgTable(
     company: text("company").notNull(),
     // For the birthday gift. Null on workers registered before it was asked.
     birthDate: date("birth_date", { mode: "string" }),
+    // Photo of the airport badge (fotocheck), "workers/<uuid>.<ext>" in the
+    // private bucket. Null on workers registered before it was asked.
+    badgePhotoKey: text("badge_photo_key"),
     status: workerStatusEnum("status").notNull().default("pending"),
     pendingReason: workerPendingReasonEnum("pending_reason").default("new"),
     // Denormalized sum of loyalty_ledger, updated in the same transaction.
@@ -1408,6 +1403,7 @@ export const eInvoicingSettings = pgTable(
     id: integer("id").primaryKey().default(1),
     boletaSeries: text("boleta_series").notNull().default("B001"),
     facturaSeries: text("factura_series").notNull().default("F001"),
+    proformaSeries: text("proforma_series").notNull().default("P001"),
     creditNoteBoletaSeries: text("credit_note_boleta_series")
       .notNull()
       .default("BC01"),
