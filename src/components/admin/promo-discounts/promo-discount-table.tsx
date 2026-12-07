@@ -1,6 +1,6 @@
 "use client";
 
-import { PencilIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
+import { SquarePenIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { setPromoDiscountActive } from "@/actions/promo-discounts";
@@ -107,7 +107,7 @@ function PromoDiscountActions({
     <>
       <RowActions label={discount.name} disabled={disabled}>
         <DropdownMenuItem onClick={() => editDialog.open(null)}>
-          <PencilIcon />
+          <SquarePenIcon />
           Editar
         </DropdownMenuItem>
         <DropdownMenuSeparator />

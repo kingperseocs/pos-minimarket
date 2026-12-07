@@ -2,13 +2,11 @@
 
 import {
   Building2Icon,
-  CalendarClockIcon,
   ExternalLinkIcon,
   Loader2Icon,
   MessageSquareWarningIcon,
-  StickyNoteIcon,
+  ShoppingCartIcon,
   TruckIcon,
-  WalletIcon,
   UserIcon,
 } from "lucide-react";
 import { useRef, useState, useTransition } from "react";
@@ -43,7 +41,6 @@ import {
   FormDialogFooter,
   FormDialogHeader,
   FormSection,
-  RequiredLegend,
   toastCleared,
 } from "../form-dialog";
 import {
@@ -72,6 +69,9 @@ const FIELDS = [
   "email",
   "claimsContactName",
   "claimsPhone",
+  "orderTimeFrom",
+  "orderTimeTo",
+  "banks",
   "deliveryTimeFrom",
   "deliveryTimeTo",
   "driverName",
@@ -162,6 +162,98 @@ function Field({
   );
 }
 
+// The 7 weekdays as toggles, Monday first.
+function WeekdayPicker({
+  labelId,
+  value,
+  onChange,
+}: {
+  labelId: string;
+  value: string[];
+  onChange: (days: string[]) => void;
+}) {
+  return (
+    <ToggleGroup
+      aria-labelledby={labelId}
+      multiple
+      value={value}
+      onValueChange={(next) => onChange(next as string[])}
+      variant="outline"
+      spacing={1}
+      className="grid w-full grid-cols-7"
+    >
+      {WEEKDAYS.map((day) => (
+        <ToggleGroupItem
+          key={day.value}
+          value={String(day.value)}
+          aria-label={day.short}
+          title={day.short}
+          className="h-10 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+        >
+          <span className="sm:hidden">{day.letter}</span>
+          <span className="hidden sm:inline">{day.short}</span>
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  );
+}
+
+// "From – to" hours, with the warning when the end is not after the start.
+function TimeRange({
+  id,
+  label,
+  required,
+  from,
+  to,
+  onFrom,
+  onTo,
+}: {
+  id: string;
+  label: string;
+  required?: boolean;
+  from: string;
+  to: string;
+  onFrom: React.ChangeEventHandler<HTMLInputElement>;
+  onTo: React.ChangeEventHandler<HTMLInputElement>;
+}) {
+  const invalid = from !== "" && to !== "" && from >= to;
+  return (
+    <Field
+      label={label}
+      required={required}
+      optional={!required}
+      id={id}
+      hint={
+        invalid && (
+          <p className="text-xs text-destructive">
+            La hora de inicio debe ser antes que la de fin.
+          </p>
+        )
+      }
+    >
+      <div className="flex items-center gap-2">
+        <Input
+          id={id}
+          type="time"
+          aria-label="Desde"
+          value={from}
+          onChange={onFrom}
+          required={required}
+        />
+        <span className="text-sm text-muted-foreground">a</span>
+        <Input
+          type="time"
+          aria-label="Hasta"
+          value={to}
+          onChange={onTo}
+          required={required}
+          aria-invalid={invalid || undefined}
+        />
+      </div>
+    </Field>
+  );
+}
+
 export function SupplierForm({
   supplier,
   categories,
@@ -178,6 +270,7 @@ export function SupplierForm({
   const [isPending, startTransition] = useTransition();
   const [values, setValues] = useState<Values>(() => initialValues(supplier));
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
+  const [orderDays, setOrderDays] = useState<string[]>([]);
   const [deliveryDays, setDeliveryDays] = useState<string[]>([]);
   const [payment, setPayment] = useState<PaymentValue>(() => paymentFrom(supplier));
   const [error, setError] = useState<string | null>(null);
@@ -196,13 +289,14 @@ export function SupplierForm({
   const savedForm = {
     values: initialValues(supplier),
     categoryIds: supplier?.categories.map((c) => String(c.id)) ?? [],
+    orderDays: supplier?.orderDays.map(String) ?? [],
     deliveryDays: supplier?.deliveryDays.map(String) ?? [],
     payment: paymentFrom(supplier),
   };
   type FormState = typeof savedForm;
   const draft = useFormDraft<FormState>({
     key: `supplier:${supplier?.id ?? "new"}`,
-    values: { values, categoryIds, deliveryDays, payment },
+    values: { values, categoryIds, orderDays, deliveryDays, payment },
     baseline: savedForm,
     enabled: open,
   });
@@ -212,6 +306,7 @@ export function SupplierForm({
     const next = { ...initialValues(supplier), ...form.values };
     setValues(next);
     setCategoryIds(form.categoryIds ?? []);
+    setOrderDays(form.orderDays ?? []);
     setDeliveryDays(form.deliveryDays ?? []);
     setPayment({ ...paymentFrom(supplier), ...form.payment });
     setRucLookup({ status: "idle" });
@@ -226,7 +321,7 @@ export function SupplierForm({
   }
 
   function handleClear() {
-    const before: FormState = { values, categoryIds, deliveryDays, payment };
+    const before: FormState = { values, categoryIds, orderDays, deliveryDays, payment };
     applyForm(savedForm);
     draft.clear();
     setError(null);
@@ -290,10 +385,10 @@ export function SupplierForm({
     }
   }
 
+  const isBackwards = (from: string, to: string) => from !== "" && to !== "" && from >= to;
   const timeInvalid =
-    values.deliveryTimeFrom !== "" &&
-    values.deliveryTimeTo !== "" &&
-    values.deliveryTimeFrom >= values.deliveryTimeTo;
+    isBackwards(values.deliveryTimeFrom, values.deliveryTimeTo) ||
+    isBackwards(values.orderTimeFrom, values.orderTimeTo);
 
   const catalogHref = toHref(values.catalogUrl);
   const websiteHref = toHref(values.website);
@@ -315,6 +410,7 @@ export function SupplierForm({
       const input = {
         ...values,
         categoryIds: categoryIds.map(Number),
+        orderDays: orderDays.map(Number),
         deliveryDays: deliveryDays.map(Number),
         ...paymentInput(payment),
       };
@@ -361,11 +457,9 @@ export function SupplierForm({
         <FormDialogHeader
           icon={TruckIcon}
           title={supplier ? "Editar proveedor" : "Nuevo proveedor"}
-          description="Empresa o persona a la que le compras mercadería."
         />
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <FormDialogBody className="gap-6">
-            <RequiredLegend className="-mb-3" />
             <FormSection icon={Building2Icon} title="Empresa">
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field
@@ -566,10 +660,10 @@ export function SupplierForm({
               </div>
             </FormSection>
 
-            <FormSection icon={CalendarClockIcon} title="Reparto">
+            <FormSection icon={ShoppingCartIcon} title="Pedidos">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="supplier-categories" required>
-                  Categorías que te provee
+                  Productos que vende
                 </Label>
                 {categories.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
@@ -601,69 +695,28 @@ export function SupplierForm({
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <Label id="supplier-delivery-days-label" required>
-                  Días de reparto
+                <Label id="supplier-order-days-label" optional>
+                  Días de pedido
                 </Label>
-                <ToggleGroup
-                  aria-labelledby="supplier-delivery-days-label"
-                  multiple
-                  value={deliveryDays}
-                  onValueChange={(next) => setDeliveryDays(next as string[])}
-                  variant="outline"
-                  spacing={1}
-                  className="grid w-full grid-cols-7"
-                >
-                  {WEEKDAYS.map((day) => (
-                    <ToggleGroupItem
-                      key={day.value}
-                      value={String(day.value)}
-                      aria-label={day.short}
-                      title={day.short}
-                      className="h-10 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-                    >
-                      <span className="sm:hidden">{day.letter}</span>
-                      <span className="hidden sm:inline">{day.short}</span>
-                    </ToggleGroupItem>
-                  ))}
-                </ToggleGroup>
+                <WeekdayPicker
+                  labelId="supplier-order-days-label"
+                  value={orderDays}
+                  onChange={setOrderDays}
+                />
                 <p className="text-xs text-muted-foreground">
-                  Los días que llega el pedido a la tienda.
+                  Los días que le haces el pedido al proveedor.
                 </p>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field
-                  label="Hora de entrega"
-                  required
-                  id="supplier-time-from"
-                  hint={
-                    timeInvalid && (
-                      <p className="text-xs text-destructive">
-                        La hora de inicio debe ser antes que la de fin.
-                      </p>
-                    )
-                  }
-                >
-                  <div className="flex items-center gap-2">
-                    <Input
-                      id="supplier-time-from"
-                      type="time"
-                      aria-label="Desde"
-                      value={values.deliveryTimeFrom}
-                      onChange={set("deliveryTimeFrom")}
-                      required
-                    />
-                    <span className="text-sm text-muted-foreground">a</span>
-                    <Input
-                      type="time"
-                      aria-label="Hasta"
-                      value={values.deliveryTimeTo}
-                      onChange={set("deliveryTimeTo")}
-                      required
-                      aria-invalid={timeInvalid || undefined}
-                    />
-                  </div>
-                </Field>
+                <TimeRange
+                  id="supplier-order-time-from"
+                  label="Horario de pedido"
+                  from={values.orderTimeFrom}
+                  to={values.orderTimeTo}
+                  onFrom={set("orderTimeFrom")}
+                  onTo={set("orderTimeTo")}
+                />
                 <Field
                   id="supplier-catalog"
                   label="Catálogo actualizado"
@@ -687,6 +740,35 @@ export function SupplierForm({
                     {openLink(catalogHref, "Abrir catálogo")}
                   </div>
                 </Field>
+              </div>
+            </FormSection>
+
+            <FormSection icon={TruckIcon} title="Reparto">
+              <div className="flex flex-col gap-1.5">
+                <Label id="supplier-delivery-days-label" required>
+                  Días de reparto
+                </Label>
+                <WeekdayPicker
+                  labelId="supplier-delivery-days-label"
+                  value={deliveryDays}
+                  onChange={setDeliveryDays}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Los días que llega el pedido a la tienda.
+                </p>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <TimeRange
+                  id="supplier-time-from"
+                  label="Horario de entrega"
+                  required
+                  from={values.deliveryTimeFrom}
+                  to={values.deliveryTimeTo}
+                  onFrom={set("deliveryTimeFrom")}
+                  onTo={set("deliveryTimeTo")}
+                />
+                <div aria-hidden className="hidden sm:block" />
                 <Field id="supplier-driver" label="Nombre del chofer" optional>
                   <Input
                     id="supplier-driver"
@@ -708,24 +790,35 @@ export function SupplierForm({
                   />
                 </Field>
               </div>
-            </FormSection>
 
-            <FormSection
-              icon={WalletIcon}
-              title="Medios de pago"
-              description="opcional"
-            >
+              <Field
+                id="supplier-banks"
+                label="Bancos"
+                optional
+                hint={
+                  <p className="text-xs text-muted-foreground">
+                    Donde recibe transferencias. Puedes anotar el número de cuenta.
+                  </p>
+                }
+              >
+                <Input
+                  id="supplier-banks"
+                  placeholder="Ej. BCP, BBVA, Interbank"
+                  value={values.banks}
+                  onChange={set("banks")}
+                  maxLength={200}
+                />
+              </Field>
+
               <SupplierPaymentFields
                 value={payment}
                 onChange={setPayment}
                 vendorPhone={values.phone}
               />
-            </FormSection>
 
-            <FormSection icon={StickyNoteIcon} title="Notas u observaciones">
               <Field
                 id="supplier-notes"
-                label="Notas u observaciones"
+                label="Observaciones"
                 optional
                 hint={
                   <span className="self-end text-xs text-muted-foreground tabular-nums">

@@ -30,6 +30,9 @@ export interface Product {
   // SUNAT catalog 07 for its boletas / facturas (10 gravado by default).
   igvAffectation: IgvAffectation;
   isActive: boolean;
+  // When the record was created / last edited (for the Excel reports).
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 // What the server re-prices a sale against: today's catalog price.

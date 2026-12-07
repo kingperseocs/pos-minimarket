@@ -26,6 +26,8 @@ function toCategory(row: typeof categories.$inferSelect): Category {
     tracksExpiry: row.tracksExpiry,
     expiryWarningDays: row.expiryWarningDays,
     isActive: row.isActive,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   };
 }
 

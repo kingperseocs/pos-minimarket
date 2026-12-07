@@ -1,6 +1,6 @@
 "use client";
 
-import { BoxesIcon, PencilIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
+import { BoxesIcon, SquarePenIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
 import type { IgvAffectation } from "@/domain/entities/sale-document";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -211,7 +211,7 @@ function ProductRow({
       <TableCell>
         <RowActions label={product.name} disabled={isPending}>
           <DropdownMenuItem onClick={() => editDialog.open(null)}>
-            <PencilIcon />
+            <SquarePenIcon />
             Editar
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => presentationsDialog.open(null)}>

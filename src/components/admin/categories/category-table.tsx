@@ -1,6 +1,6 @@
 "use client";
 
-import { PencilIcon, RotateCcwIcon, Trash2Icon, TruckIcon } from "lucide-react";
+import { SquarePenIcon, RotateCcwIcon, Trash2Icon, TruckIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -250,7 +250,7 @@ function CategoryRow({
       <TableCell>
         <RowActions label={category.name} disabled={disabled}>
           <DropdownMenuItem onClick={() => editDialog.open(null)}>
-            <PencilIcon />
+            <SquarePenIcon />
             Editar
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => suppliersDialog.open(null)}>

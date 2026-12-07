@@ -10,7 +10,7 @@ import {
   ClipboardPasteIcon,
   CopyIcon,
   CalendarRangeIcon,
-  PencilIcon,
+  SquarePenIcon,
   XIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
@@ -139,7 +139,7 @@ export function ShiftCalendar({ staff }: { staff: StaffMember[] }) {
   const colorFor = useCallback(
     (userId: number) => {
       const person = byId.get(userId);
-      return person ? preferredColor(person, shifts) : "#ea580c";
+      return person ? preferredColor(person, shifts) : "#1d4ed8";
     },
     [byId, shifts],
   );
@@ -232,12 +232,12 @@ export function ShiftCalendar({ staff }: { staff: StaffMember[] }) {
     }
     if (view === "month") {
       // A day of the month: default hours, adjusted in the dialog.
-      return setDraft(newDraft(dateKey, DEFAULT_START, DEFAULT_END, "#ea580c"));
+      return setDraft(newDraft(dateKey, DEFAULT_START, DEFAULT_END, "#1d4ed8"));
     }
     // Week/day: a single click on an hour only focuses that day; sweeping
     // over the hours opens the dialog with them.
     if (slot.action !== "select") return;
-    setDraft(newDraft(dateKey, toHHMM(slot.start), toHHMM(slot.end), "#ea580c"));
+    setDraft(newDraft(dateKey, toHHMM(slot.start), toHHMM(slot.end), "#1d4ed8"));
   }
 
   function moveOrResize({ event, start, end, isAllDay }: EventInteractionArgs<ShiftEvent>, resize: boolean) {
@@ -307,7 +307,7 @@ export function ShiftCalendar({ staff }: { staff: StaffMember[] }) {
         endTime: DEFAULT_END,
         toleranceMin: 0,
         earlyMin: 0,
-        color: dragged ? colorFor(dragged.id) : "#ea580c",
+        color: dragged ? colorFor(dragged.id) : "#1d4ed8",
         note: null,
       },
     };
@@ -364,7 +364,7 @@ export function ShiftCalendar({ staff }: { staff: StaffMember[] }) {
               disabled={!selected}
               onClick={() => selected && setDraft(draftFromShift(selected))}
             >
-              <PencilIcon />
+              <SquarePenIcon />
               Editar
             </Button>
             <Button

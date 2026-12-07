@@ -9,27 +9,17 @@ import { Button } from "@/components/ui/button";
 import { PageSkeleton } from "@/components/layout/page-skeleton";
 import {
   ClearFilters,
+  ExportButton,
   FilterBar,
   SearchFilter,
   SelectFilter,
   StatusFilter,
 } from "@/components/admin/table-filters";
 import { listSuppliersUseCase } from "@/application/use-cases/suppliers/save-supplier";
-import {
-  categoryTotals,
-  filterCategoryTree,
-  inheritedSuppliers,
-} from "@/domain/services/categories";
 import { categoryRepository, supplierRepository } from "@/infrastructure/repositories";
-import {
-  matchesQuery,
-  matchesStatus,
-  paramText,
-  parseId,
-  parseStatus,
-} from "@/lib/table-filters";
+import { filterCategories, parseCategoryFilters, type CategoryFilters } from "@/lib/category-filters";
 
-type Filters = { q: string; supplierId: number | null; products: string; status: ReturnType<typeof parseStatus> };
+type Filters = CategoryFilters;
 
 async function CategoriesContent({ filters }: { filters: Filters }) {
   const [categories, allSuppliers] = await Promise.all([
@@ -44,33 +34,7 @@ async function CategoriesContent({ filters }: { filters: Filters }) {
       categoryIds: s.categories.map((c) => c.id),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
-  // A main category counts its subcategories' products; a subcategory is
-  // delivered by its main category's suppliers too.
-  const totals = categoryTotals(categories);
-  const inherited = inheritedSuppliers<{ id: number; name: string }, (typeof categories)[number]>(
-    categories,
-  );
-  const deliveredBy = (c: (typeof categories)[number], supplierId: number) =>
-    c.suppliers.some((s) => s.id === supplierId) ||
-    (inherited.get(c.id) ?? []).some((s) => s.id === supplierId);
-  const productsOf = (id: number) => totals.get(id)?.products ?? 0;
-  const filtering =
-    filters.q !== "" ||
-    filters.supplierId !== null ||
-    filters.products !== "" ||
-    filters.status !== null;
-  const tree = filterCategoryTree(
-    categories,
-    (c) =>
-      matchesQuery(filters.q, c.name) &&
-      (filters.supplierId === null || deliveredBy(c, filters.supplierId)) &&
-      (filters.products === "con"
-        ? productsOf(c.id) > 0
-        : filters.products === "sin"
-          ? productsOf(c.id) === 0
-          : true) &&
-      matchesStatus(filters.status, c.isActive),
-  );
+  const { tree, filtering } = filterCategories(categories, filters);
   const nextSortOrder =
     categories.reduce((max, c) => Math.max(max, c.sortOrder), -1) + 1;
   const mainCategories = categories
@@ -135,6 +99,7 @@ async function CategoriesContent({ filters }: { filters: Filters }) {
             />
             <StatusFilter />
             <ClearFilters href="/admin/categories" active={filtering} />
+            <ExportButton href="/api/admin/categories/export" disabled={tree.categories.length === 0} />
           </FilterBar>
           <CategoryTable
             key={JSON.stringify(filters)}
@@ -153,14 +118,7 @@ async function CategoriesContent({ filters }: { filters: Filters }) {
 export default async function AdminCategoriesPage({
   searchParams,
 }: PageProps<"/admin/categories">) {
-  const params = await searchParams;
-  const products = paramText(params.productos);
-  const filters: Filters = {
-    q: paramText(params.q),
-    supplierId: parseId(params.proveedor),
-    products: products === "con" || products === "sin" ? products : "",
-    status: parseStatus(params.estado),
-  };
+  const filters = parseCategoryFilters(await searchParams);
   return (
     <Suspense fallback={<PageSkeleton />}>
       <CategoriesContent filters={filters} />

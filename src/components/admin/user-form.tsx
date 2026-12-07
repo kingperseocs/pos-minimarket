@@ -1,14 +1,15 @@
 "use client";
 
-import { PlusIcon, UserPlusIcon } from "lucide-react";
+import { PlusIcon, UserPenIcon, UserPlusIcon } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { createUser } from "@/actions/users";
+import { createUser, updateUser } from "@/actions/users";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogClose,
   DialogContent,
+  type DialogHandle,
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -180,6 +181,85 @@ export function UserForm() {
             </DialogClose>
             <Button type="submit" disabled={isPending}>
               {isPending ? "Creando..." : "Crear"}
+            </Button>
+          </FormDialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Edits the name and the login of an account (opened from the row's "⋮"
+// menu). The role and the password are not changed here.
+export function UserEditForm({
+  user,
+  handle,
+}: {
+  user: { id: number; name: string; username: string };
+  handle: DialogHandle;
+}) {
+  const [open, setOpen] = useState(false);
+  const [isPending, startTransition] = useTransition();
+  const [name, setName] = useState(user.name);
+  const [username, setUsername] = useState(user.username);
+
+  function handleOpenChange(next: boolean) {
+    if (next) {
+      setName(user.name);
+      setUsername(user.username);
+    }
+    setOpen(next);
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    startTransition(async () => {
+      const result = await updateUser(user.id, { name, username });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Usuario actualizado");
+      setOpen(false);
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange} handle={handle} disablePointerDismissal>
+      <DialogContent className={cn(FORM_DIALOG_CONTENT, "sm:max-w-md")}>
+        <FormDialogHeader icon={UserPenIcon} title="Editar usuario" />
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <FormDialogBody>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor={`edit-name-${user.id}`} required>Nombre completo</Label>
+              <Input
+                id={`edit-name-${user.id}`}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor={`edit-username-${user.id}`} required>Usuario</Label>
+              <Input
+                id={`edit-username-${user.id}`}
+                autoComplete="off"
+                value={username}
+                onChange={(e) => setUsername(e.target.value.replace(/\s/g, ""))}
+                minLength={3}
+                required
+              />
+              <p className="text-xs text-muted-foreground">
+                Con este usuario inicia sesión. La contraseña no cambia.
+              </p>
+            </div>
+          </FormDialogBody>
+          <FormDialogFooter>
+            <DialogClose render={<Button type="button" variant="outline" />} disabled={isPending}>
+              Cancelar
+            </DialogClose>
+            <Button type="submit" disabled={isPending}>
+              {isPending ? "Guardando..." : "Guardar"}
             </Button>
           </FormDialogFooter>
         </form>

@@ -44,6 +44,8 @@ function toProduct({ product: row, category }: ProductRow): Product {
     netContentUnit: row.netContentUnit as NetUnit | null,
     igvAffectation: row.igvAffectation as IgvAffectation,
     isActive: row.isActive,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   };
 }
 

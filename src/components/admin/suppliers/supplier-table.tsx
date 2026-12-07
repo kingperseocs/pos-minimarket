@@ -2,7 +2,7 @@
 
 import {
   BookOpenIcon,
-  PencilIcon,
+  SquarePenIcon,
   PhoneIcon,
   RotateCcwIcon,
   Trash2Icon,
@@ -131,6 +131,20 @@ export function SupplierTable({
           </TableCell>
           <TableCell className="text-xs">
             {formatDeliverySchedule(
+              supplier.orderDays,
+              supplier.orderTimeFrom,
+              supplier.orderTimeTo,
+            ) && (
+              <div>
+                <span className="text-muted-foreground">Pedido: </span>
+                {formatDeliverySchedule(
+                  supplier.orderDays,
+                  supplier.orderTimeFrom,
+                  supplier.orderTimeTo,
+                )}
+              </div>
+            )}
+            {formatDeliverySchedule(
               supplier.deliveryDays,
               supplier.deliveryTimeFrom,
               supplier.deliveryTimeTo,
@@ -184,7 +198,7 @@ function SupplierActions({
           </DropdownMenuLinkItem>
         )}
         <DropdownMenuItem onClick={() => editDialog.open(null)}>
-          <PencilIcon />
+          <SquarePenIcon />
           Editar
         </DropdownMenuItem>
         <DropdownMenuSeparator />

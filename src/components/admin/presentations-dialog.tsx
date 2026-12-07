@@ -1,6 +1,6 @@
 "use client";
 
-import { BoxesIcon, PencilIcon } from "lucide-react";
+import { BoxesIcon, SquarePenIcon } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
@@ -222,7 +222,7 @@ export function PresentationsDialog({
                       aria-label={`Editar ${p.name}`}
                       onClick={() => startEdit(p)}
                     >
-                      <PencilIcon />
+                      <SquarePenIcon />
                     </Button>
                     <DeactivateButton
                       label={`Desactivar ${p.name}`}

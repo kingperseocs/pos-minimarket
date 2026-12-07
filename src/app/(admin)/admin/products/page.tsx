@@ -9,21 +9,16 @@ import { PageHeader } from "@/components/admin/page-header";
 import { EmptyState } from "@/components/empty-state";
 import {
   ClearFilters,
+  ExportButton,
   FilterBar,
   SearchFilter,
   SelectFilter,
   StatusFilter,
 } from "@/components/admin/table-filters";
-import { categoryAndChildren, groupCategories } from "@/domain/services/categories";
-import {
-  matchesQuery,
-  matchesStatus,
-  paramText,
-  parseId,
-  parseStatus,
-} from "@/lib/table-filters";
+import { groupCategories } from "@/domain/services/categories";
+import { filterProducts, parseProductFilters, type ProductFilters } from "@/lib/product-filters";
 
-type Filters = { q: string; categoryId: number | null; status: ReturnType<typeof parseStatus> };
+type Filters = ProductFilters;
 import {
   type CategoryOption,
   ProductForm,
@@ -58,19 +53,8 @@ async function ProductsContent({ filters }: { filters: Filters }) {
     isActive: c.isActive,
     tracksExpiry: c.tracksExpiry,
   }));
-  // Unknown ids (stale link, deleted row) just show everything. A main
-  // category includes its subcategories.
-  const selected = options.find((c) => c.id === filters.categoryId) ?? null;
-  const inCategory = selected ? categoryAndChildren(options, selected.id) : null;
-  const codesOf = (productId: number) =>
-    presentations.filter((x) => x.productId === productId).map((x) => x.supplierCode);
-  const filtering = filters.q !== "" || selected !== null || filters.status !== null;
-  const visible = products.filter(
-    (p) =>
-      (inCategory === null || inCategory.has(p.categoryId)) &&
-      matchesStatus(filters.status, p.isActive) &&
-      matchesQuery(filters.q, p.name, p.barcode, p.description, ...codesOf(p.id)),
-  );
+  const { visible, filtering, categoryId } = filterProducts(products, options, presentations, filters);
+  const selected = options.find((c) => c.id === categoryId) ?? null;
 
   if (categories.length === 0) {
     return (
@@ -152,6 +136,7 @@ async function ProductsContent({ filters }: { filters: Filters }) {
           />
           <StatusFilter />
           <ClearFilters href="/admin/products" active={filtering} />
+          <ExportButton href="/api/admin/products/export" disabled={visible.length === 0} />
         </FilterBar>
       )}
       {products.length > 0 && (
@@ -188,13 +173,7 @@ async function ProductsContent({ filters }: { filters: Filters }) {
 export default async function AdminProductsPage({
   searchParams,
 }: PageProps<"/admin/products">) {
-  const params = await searchParams;
-  const filters: Filters = {
-    q: paramText(params.q),
-    // ?category= is the old name, kept for links made before.
-    categoryId: parseId(params.categoria ?? params.category),
-    status: parseStatus(params.estado),
-  };
+  const filters = parseProductFilters(await searchParams);
 
   return (
     <Suspense fallback={<PageSkeleton />}>

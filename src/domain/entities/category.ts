@@ -76,6 +76,9 @@ export interface Category {
   tracksExpiry: boolean;
   expiryWarningDays: number;
   isActive: boolean;
+  // When the record was created / last edited (for the Excel reports).
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 export interface CategoryWithCounts extends Category {
