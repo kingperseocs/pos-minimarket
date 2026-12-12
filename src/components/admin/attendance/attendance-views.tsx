@@ -12,6 +12,7 @@ import {
 } from "@/application/use-cases/attendance/reports";
 import { AuditRangeFilter } from "@/components/admin/audit/audit-range-filter";
 import { DataTable, ID_COLUMN, IdCell } from "@/components/admin/data-table";
+import { Duration } from "@/components/duration";
 import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,7 +24,7 @@ import {
   type AttendanceCorrection,
 } from "@/domain/entities/attendance";
 import { USER_ROLE_LABELS } from "@/domain/entities/user";
-import { formatMinutes, monthRange } from "@/domain/services/attendance";
+import { monthRange } from "@/domain/services/attendance";
 import { STORE_TIME_ZONE } from "@/domain/value-objects/store-time";
 import { attendanceDeps } from "@/infrastructure/deps";
 import { cn } from "@/lib/utils";
@@ -176,14 +177,14 @@ function SummaryTable({ reports, month }: { reports: PersonReport[]; month: stri
           <TableCell className="text-right tabular-nums">
             {totals.lateCount > 0 ? (
               <span className="font-medium text-amber-700 dark:text-amber-400">
-                {totals.lateCount} ({formatMinutes(totals.lateMinutes)})
+                {totals.lateCount} (<Duration minutes={totals.lateMinutes} />)
               </span>
             ) : (
               0
             )}
           </TableCell>
           <TableCell className="text-right tabular-nums">
-            {totals.earlyLeaveMinutes > 0 ? formatMinutes(totals.earlyLeaveMinutes) : "—"}
+            {totals.earlyLeaveMinutes > 0 ? <Duration minutes={totals.earlyLeaveMinutes} /> : "—"}
           </TableCell>
           <TableCell
             className={cn(
@@ -194,7 +195,7 @@ function SummaryTable({ reports, month }: { reports: PersonReport[]; month: stri
             {totals.missingClockOut}
           </TableCell>
           <TableCell className="text-right font-medium tabular-nums">
-            {formatMinutes(totals.workedMinutes)}
+            <Duration minutes={totals.workedMinutes} />
           </TableCell>
           <TableCell className="text-right">
             <Button
@@ -275,7 +276,7 @@ export async function RangeView({
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">
-        Del {from} al {to}: {formatMinutes(total)} trabajadas en total. El CSV trae el detalle día
+        Del {from} al {to}: <Duration minutes={total} /> trabajadas en total. El CSV trae el detalle día
         por día (se abre en Excel).
       </p>
       {reports.length === 0 ? <NoStaff /> : <SummaryTable reports={reports} month={to.slice(0, 7)} />}

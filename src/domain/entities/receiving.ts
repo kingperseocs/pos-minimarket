@@ -179,6 +179,8 @@ export interface GoodsReceipt {
 export interface NewStockTransfer {
   // Units per product (already converted from presentations).
   lines: { productId: number; units: number; captureSource: CaptureSource | null }[];
+  // Active point of sale (the kiosk or a vending machine).
+  toLocationId: number;
   note: string | null;
   actorId: number;
 }
@@ -186,6 +188,7 @@ export interface NewStockTransfer {
 export interface StockTransfer {
   id: number;
   createdAt: Date;
+  toLocationId: number;
   fromName: string;
   toName: string;
   note: string | null;

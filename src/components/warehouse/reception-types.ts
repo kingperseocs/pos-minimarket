@@ -32,6 +32,8 @@ export type ReceptionCatalog = {
   supplierProductIds: Record<number, number[]>;
   // To expand a supplier's main categories to their subcategories.
   categories: { id: number; parentId: number | null }[];
+  // 0 = Sunday … 6, in store time.
+  todayWeekday: number;
 };
 
 export function newLineKey() {

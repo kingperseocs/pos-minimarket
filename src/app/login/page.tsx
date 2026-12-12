@@ -57,7 +57,7 @@ export default function LoginPage() {
             <CardTitle className="font-heading text-2xl tracking-wide">
               NAVE<span className="text-accent">XPRESS</span>
             </CardTitle>
-            <CardDescription>Ingresa con tu cuenta de la tienda</CardDescription>
+            <CardDescription>Ingresa con tu cuenta de Corpac-Hco</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="flex flex-col gap-4">

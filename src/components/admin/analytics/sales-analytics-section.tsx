@@ -82,7 +82,7 @@ export function SalesAnalyticsSection({
         <EmptyState
           icon={ChartColumnIcon}
           title={`Sin ventas en «${periodName}»`}
-          description={`Tampoco hubo ventas antes (${report.previousLabel}). Prueba otro periodo arriba. Cuando haya ventas verás aquí si tu tienda vende más o menos, tus horas fuertes y tus productos estrella, explicado en frases simples.`}
+          description={`Tampoco hubo ventas antes (${report.previousLabel}). Prueba otro periodo arriba. Cuando haya ventas verás aquí si Corpac-Hco vende más o menos, tus horas fuertes y tus productos estrella, explicado en frases simples.`}
           action={
             <Button
               variant="outline"

@@ -70,6 +70,25 @@ export function useCart() {
     );
   }
 
+  // Another discount percentage for one product (null: back to the sale's).
+  function setLinePromo(productId: number, promoId: number | null) {
+    setItems((prev) =>
+      prev.map((item) => (item.productId === productId ? { ...item, promoId } : item)),
+    );
+  }
+
+  // Which units take the worker's discount, line by line (null: back to
+  // automatic, the first units of the basket).
+  function setDiscountUnits(choices: Map<number, number> | null) {
+    setItems((prev) =>
+      prev.map((item) => {
+        const { discountUnits: _previous, ...rest } = item;
+        void _previous;
+        return choices ? { ...rest, discountUnits: choices.get(item.productId) ?? 0 } : rest;
+      }),
+    );
+  }
+
   function removeItem(productId: number) {
     setItems((prev) => prev.filter((item) => item.productId !== productId));
   }
@@ -86,5 +105,5 @@ export function useCart() {
     [items],
   );
 
-  return { items, addItem, setQuantity, setGift, removeItem, clear, total };
+  return { items, addItem, setQuantity, setGift, setLinePromo, setDiscountUnits, removeItem, clear, total };
 }

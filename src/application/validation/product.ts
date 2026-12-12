@@ -6,6 +6,7 @@ import {
 } from "@/domain/services/packaging";
 import { barcodeSchema } from "./barcode";
 import { idSchema, idWithMessage } from "./id";
+import { optionalStockLevelSchema } from "./stock-levels";
 import { supplierCodeSchema } from "./supplier-code";
 
 // Only URLs produced by our own upload endpoint are accepted, so a product
@@ -80,6 +81,19 @@ const productFields = z.object({
   ),
   // null = same as the category (most products).
   tracksExpiry: z.boolean().nullable().default(null),
+  // Units at or under which it is "por acabarse"; blank = the category's.
+  minStock: z.preprocess(
+    blankToNull,
+    z.coerce
+      .number("El stock mínimo debe ser un número")
+      .int("El stock mínimo debe ser un número entero")
+      .min(0, "El stock mínimo no puede ser negativo")
+      .max(9999, "Stock mínimo muy grande")
+      .nullable(),
+  ).default(null),
+  // Units at or under which it is "crítico" (orange); blank = the category's.
+  // Checked against the effective minimum by the use case.
+  criticalStock: optionalStockLevelSchema("stock crítico"),
   // null removes the image; omitted leaves it unchanged on update.
   imageUrl: productImageUrl.nullable().optional(),
   // What one unit holds ("31.5 g"). Blank = not entered.

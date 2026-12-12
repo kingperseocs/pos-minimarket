@@ -1,3 +1,4 @@
+import { displayLocationName } from "@/domain/services/location-display";
 import { ArrowLeftIcon, ClipboardCheckIcon } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -69,7 +70,7 @@ async function CountsContent() {
         <EmptyState
           icon={ClipboardCheckIcon}
           title="Aún no hay conteos"
-          description="Cada día el sistema sugiere unos pocos productos para contar. Así se revisa toda la tienda poco a poco, sin cerrar."
+          description="Cada día el sistema sugiere unos pocos productos para contar. Así se revisa todo Corpac-Hco poco a poco, sin cerrar."
           action={countButton}
         />
       ) : (
@@ -84,7 +85,7 @@ async function CountsContent() {
                 {dateTimeFormat.format(item.countedAt)}
               </TableCell>
               <TableCell className="font-medium">{item.productName}</TableCell>
-              <TableCell>{item.locationName}</TableCell>
+              <TableCell>{displayLocationName(item.locationName)}</TableCell>
               <TableCell className="text-sm">{item.countedByName ?? "—"}</TableCell>
               <TableCell className="text-right tabular-nums">
                 {item.expected} / {item.counted}
@@ -107,7 +108,7 @@ async function CountsContent() {
                   <ReviewCountDialog
                     id={item.id}
                     productName={item.productName}
-                    locationName={item.locationName}
+                    locationName={displayLocationName(item.locationName)}
                     countedByName={item.countedByName}
                     expected={item.expected}
                     counted={item.counted}

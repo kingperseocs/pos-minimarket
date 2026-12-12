@@ -1,6 +1,6 @@
 "use client";
 
-import { SearchIcon, ShoppingBasketIcon, ShoppingCartIcon } from "lucide-react";
+import { AlertTriangleIcon, SearchIcon, ShoppingBasketIcon, ShoppingCartIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
@@ -32,6 +32,7 @@ import { buildBarcodeIndex } from "@/domain/services/barcode-scan";
 import type { CaptureSource } from "@/domain/value-objects/capture-source";
 import { useCart } from "@/hooks/use-cart";
 import { useCatalogRefresh } from "@/hooks/use-catalog-refresh";
+import { useLocalSales } from "@/hooks/use-local-sales";
 import { useScanner } from "@/hooks/use-scanner";
 import { useCashShift } from "@/hooks/use-cash-shift";
 import { enqueueSale } from "@/infrastructure/offline/queue";
@@ -43,17 +44,19 @@ import { formatSoles } from "@/lib/money";
 import { CartPanel, type PromoOption } from "./cart-panel";
 import { type SidebarCategory, CategorySidebar } from "./category-sidebar";
 import { CheckoutDialog } from "./checkout-dialog";
-import { watchSaleDocument } from "./sale-document-toast";
+import { type ChargedSale, SaleDocumentDialog } from "./sale-document-dialog";
 import type { SaleDocumentRequest } from "@/domain/entities/sale-document";
 import { type ShelfExpiry, ExpiryReminder } from "./expiry-reminder";
 import { OfflineIndicator } from "./offline-indicator";
 import { OpenShiftPanel } from "./open-shift-panel";
 import { PosHelp } from "./pos-help";
 import { ProductGrid } from "./product-grid";
+import { isAlert, stockState } from "@/domain/services/stock-alert";
 import { RedeemPointsDialog } from "./redeem-points-dialog";
 import { SearchBar } from "./search-bar";
 import { ShiftMenu } from "./shift-menu";
 import { type AppliedWorker, WorkerDiscountDialog } from "./worker-discount-dialog";
+import { StockLegend } from "@/components/stock-legend";
 
 type Product = {
   id: number;
@@ -64,6 +67,10 @@ type Product = {
   categoryIcon: string | null;
   priceSale: number;
   imageUrl?: string | null;
+  // Units in the Tienda when the catalog was loaded, and its levels.
+  storeUnits?: number;
+  minStock?: number;
+  criticalStock?: number;
 };
 
 type BoxCode = { id: number; productId: number; barcode: string | null; name: string };
@@ -94,6 +101,8 @@ export function PosScreen({
   // Selling needs an open till shift ("Abrir caja") on this device.
   const cash = useCashShift(cashierId);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  // The sale just charged: its boleta / factura / proforma shows up to print.
+  const [chargedSale, setChargedSale] = useState<ChargedSale | null>(null);
   // Electronic document of the sale being charged (boleta by default), and
   // the sale whose document the till is waiting for after confirming.
   const [saleDocument, setSaleDocument] = useState<SaleDocumentRequest>({ type: "boleta" });
@@ -127,6 +136,8 @@ export function PosScreen({
   // Picks up products, categories and discounts the admin changed while
   // this tab was open.
   useCatalogRefresh(catalogAt);
+  // Sales charged since the catalog loaded, so the shelf count drops at once.
+  const localSales = useLocalSales(catalogAt);
 
   // Checked when charging too: a till left open past midnight must not
   // keep offering yesterday's birthday gift.
@@ -147,7 +158,14 @@ export function PosScreen({
     : null;
   const rule = discount?.rule ?? null;
   const promoRule = promo && { id: promo.id, percent: promo.percent };
-  const basePricing = priceSale(cart.items, rule, promoRule);
+  // Each line with the percentage picked for it, if any (from the admin's
+  // list; an option removed since falls back to the sale's).
+  const pricedLines = cart.items.map((item) => {
+    const own = item.promoId ? promoDiscounts.find((d) => d.id === item.promoId) : undefined;
+    return { ...item, promo: own ? { id: own.id, percent: own.percent } : null };
+    // discountUnits (the squares the cashier tapped) travels as is.
+  });
+  const basePricing = priceSale(pricedLines, rule, promoRule);
   // As many whole soles as the points cover; follows the basket as it
   // changes.
   const redeemableSoles = worker
@@ -155,7 +173,7 @@ export function PosScreen({
     : 0;
   const pricing =
     redeem && redeemableSoles > 0
-      ? priceSale(cart.items, rule, promoRule, redeemableSoles)
+      ? priceSale(pricedLines, rule, promoRule, redeemableSoles)
       : basePricing;
   const workerPoints = worker
     ? {
@@ -172,14 +190,51 @@ export function PosScreen({
 
   let workerNotice: string | null = null;
   if (worker && discount) {
-    const perDay = unitsPerDayOf(worker.policy);
     if (discount.limitReached === "daily") {
-      workerNotice = "Ya usó su compra con descuento de hoy. Esta compra va a precio normal, pero suma puntos.";
-    } else if (pricing.belowMinimum) {
-      const missing = pricing.belowMinimum.need - pricing.belowMinimum.have;
-      workerNotice = `El descuento aplica desde ${perDay} productos: lleva ${pricing.belowMinimum.have}, le ${missing === 1 ? "falta 1" : `faltan ${missing}`}.`;
+      workerNotice = "Ya usó su descuento de hoy · esta compra suma puntos";
     }
+    // Below the minimum, the tickets bar in the basket says how many are
+    // missing.
   }
+
+  // The worker's discount tickets: how many there are and how many are on
+  // a product. Null until a worker and a percentage are chosen.
+  const ticketsTotal = rule?.unitsPerSale ?? 0;
+  const ticketsUsed = pricing.lines.reduce((sum, l) => sum + l.discountedQuantity, 0);
+  const discountActive = pricing.promo !== null && ticketsUsed > 0;
+
+  // Tapping a square: puts the discount on that product's unit or takes it
+  // off. The current split (automatic or chosen) becomes the cashier's
+  // choice, so the other squares stay where they are.
+  function toggleDiscountUnit(productId: number, add: boolean) {
+    if (add && ticketsUsed >= ticketsTotal) {
+      toast.info(`Ya usaste los ${ticketsTotal} descuentos`, {
+        id: "tickets-full",
+        description: "Toca un cuadrito verde de otro producto para quitarlo y vuelve a intentar.",
+      });
+      return;
+    }
+    const choices = new Map(
+      cart.items.map((item, index) => [item.productId, pricing.lines[index]?.discountedQuantity ?? 0]),
+    );
+    choices.set(productId, Math.max(0, (choices.get(productId) ?? 0) + (add ? 1 : -1)));
+    cart.setDiscountUnits(choices);
+  }
+
+  // "Descuento activado" once, when the purchase reaches the minimum.
+  const announcedRef = useRef(false);
+  useEffect(() => {
+    if (!discountActive) {
+      announcedRef.current = false;
+      return;
+    }
+    if (announcedRef.current || !pricing.promo) return;
+    announcedRef.current = true;
+    toast.success(`🎉 Descuento activado: ${pricing.promo.percent}%`, {
+      id: "discount-on",
+      description: `Va en ${ticketsUsed} ${ticketsUsed === 1 ? "producto" : "productos"} (los cuadritos verdes). Puedes moverlos tocándolos.`,
+    });
+  }, [discountActive, pricing.promo, ticketsUsed]);
 
   function toggleGift(productId: number) {
     const item = cart.items.find((i) => i.productId === productId);
@@ -188,10 +243,16 @@ export function PosScreen({
 
   function applyWorker(applied: AppliedWorker, policy: CachedPolicy) {
     setWorker({ applied, policy });
-    setPromo(null);
+    // With a single discount registered there is nothing to choose: it is
+    // applied right away (it still needs the minimum of products).
+    const only = promoDiscounts.length === 1 ? promoDiscounts[0] : null;
+    setPromo(only);
     setRedeem(false);
+    cart.setDiscountUnits(null);
     toast.success(`${applied.fullName} identificado`, {
-      description: "Ahora elige el descuento en la cesta.",
+      description: only
+        ? `Descuento ${only.percent}% listo: va en ${unitsPerDayOf(policy)} productos cuando lleve más de ${unitsPerDayOf(policy)}.`
+        : "Elige el % en la cesta.",
     });
   }
 
@@ -200,9 +261,10 @@ export function PosScreen({
     // then, this is the guard.
     if (next && !worker) return;
     setPromo(next);
+    if (!next) cart.setDiscountUnits(null);
     if (next) {
       toast.success(`${next.percent}% para ${worker!.applied.fullName}`, {
-        description: `En sus primeras ${unitsPerDayOf(worker!.policy)} unidades del día.`,
+        description: `Va en ${unitsPerDayOf(worker!.policy)} productos cuando lleve más de ${unitsPerDayOf(worker!.policy)}.`,
       });
     }
   }
@@ -210,6 +272,7 @@ export function PosScreen({
   function removeWorker() {
     setWorker(null);
     setPromo(null);
+    cart.setDiscountUnits(null);
     setRedeem(false);
     cart.setGift(null);
   }
@@ -238,7 +301,12 @@ export function PosScreen({
   // counts its subcategories); the others are still listed (dimmed) so a
   // new category is visible right away.
   const stockedCategoryIds = useMemo(
-    () => new Set(products.flatMap((p) => [p.categoryId, mainOf(p.categoryId)])),
+    () =>
+      new Set(
+        products
+          .filter((p) => (p.storeUnits ?? 0) > 0)
+          .flatMap((p) => [p.categoryId, mainOf(p.categoryId)]),
+      ),
     [products, mainOf],
   );
 
@@ -263,9 +331,35 @@ export function PosScreen({
   const [chosenSub, setChosenSub] = useState<number | null>(null);
   const selectedSub = subcategories.some((c) => c.value === chosenSub) ? chosenSub : null;
 
+  // What is left on the shelf: the catalog's count minus the sales charged
+  // here since it loaded and what is already in the cart, so the badge drops
+  // as the cashier adds units and stays down after charging.
+  // On the shelf before this basket: the most units a line can take.
+  const shelfOf = useMemo(
+    () =>
+      new Map(
+        products.map((p) => [p.id, Math.max(0, (p.storeUnits ?? 0) - (localSales.soldOutsideCatalog.get(p.id) ?? 0))]),
+      ),
+    [products, localSales.soldOutsideCatalog],
+  );
+  const stockOf = useMemo(() => {
+    const inCart = new Map<number, number>();
+    for (const item of cart.items) inCart.set(item.productId, (inCart.get(item.productId) ?? 0) + item.quantity);
+    return new Map(
+      products.map((p) => {
+        const units = (shelfOf.get(p.id) ?? 0) - (inCart.get(p.id) ?? 0);
+        return [p.id, { units, state: p.storeUnits === undefined ? ("ok" as const) : stockState(units, p.minStock ?? 0, p.criticalStock) }];
+      }),
+    );
+  }, [products, cart.items, shelfOf]);
+  const runningLow = products.filter((p) => isAlert(stockOf.get(p.id)?.state ?? "ok"));
+  const [lowOnly, setLowOnly] = useState(false);
+  const showLowOnly = lowOnly && runningLow.length > 0;
+
   const query = search.trim().toLowerCase();
-  const visibleProducts =
-    query.length > 0
+  const visibleProducts = showLowOnly
+    ? runningLow.filter((p) => query.length === 0 || p.name.toLowerCase().includes(query))
+    : query.length > 0
       ? products.filter((p) => p.name.toLowerCase().includes(query))
       : products.filter((p) =>
           selectedSub !== null
@@ -292,6 +386,11 @@ export function PosScreen({
           discountAmount: line.discountAmount,
           isGift: line.isGift,
           captureSource: item.captureSource,
+          // Only when this product took another option than the sale's.
+          ...(() => {
+            const own = pricing.lines[line.index]?.promoId;
+            return line.discountAmount > 0 && own && own !== pricing.promo?.id ? { promoDiscountId: own } : {};
+          })(),
         };
       }),
       subtotal: pricing.subtotal,
@@ -316,6 +415,10 @@ export function PosScreen({
 
     // Always local-first: the checkout never waits on the network.
     await enqueueSale(sale);
+    localSales.record({
+      id: sale.id,
+      items: sale.items.map((item) => ({ productId: item.productId, quantity: item.quantity })),
+    });
     await cash.countSale();
     void runSync();
 
@@ -330,9 +433,10 @@ export function PosScreen({
     saleUuidRef.current = null;
     // Most sales are cash — start the next one from there.
     setPaymentType("cash");
-    // One toast (top centre) follows the sale's boleta/factura and prints
-    // it when issued; the till stays ready for the next customer.
-    watchSaleDocument({
+    // Its boleta / factura / proforma appears on screen as soon as it is
+    // issued, with the print dialog; the basket is already clear for the
+    // next customer.
+    setChargedSale({
       uuid: sale.id,
       docType: saleDocument.type,
       total: sale.total,
@@ -358,6 +462,14 @@ export function PosScreen({
     product: Parameters<typeof cart.addItem>[0],
     source: CaptureSource = "manual",
   ) {
+    // Nothing left on the shelf (the basket holds the rest): not added.
+    if ((stockOf.get(product.id)?.units ?? 0) <= 0) {
+      toast.warning(`${product.name}: no queda en Corpac-Hco`, {
+        id: `no-stock-${product.id}`,
+        description: "Pide un traslado a Almacén-Home.",
+      });
+      return;
+    }
     cart.addItem(product, source);
     const expired = shelfExpiry.find(
       (item) => item.productId === product.id && item.expiresAt < todayKey,
@@ -409,15 +521,17 @@ export function PosScreen({
       });
     },
     {
-      enabled: !checkoutOpen && !workerDialogOpen && !redeemDialogOpen,
+      enabled: !checkoutOpen && !workerDialogOpen && !redeemDialogOpen && chargedSale === null,
     },
   );
 
   function increaseQty(id: number) {
-    cart.setQuantity(
-      id,
-      (cart.items.find((i) => i.productId === id)?.quantity ?? 0) + 1,
-    );
+    setLineQuantity(id, (cart.items.find((i) => i.productId === id)?.quantity ?? 0) + 1);
+  }
+
+  // Never more than the shelf holds.
+  function setLineQuantity(id: number, quantity: number) {
+    cart.setQuantity(id, Math.min(quantity, shelfOf.get(id) ?? 0));
   }
 
   function decreaseQty(id: number) {
@@ -431,7 +545,7 @@ export function PosScreen({
   if (!cash.shift) return <OpenShiftPanel onOpen={cash.open} />;
 
   return (
-    <div className="flex h-[calc(100dvh-57px-var(--app-footer-h))]">
+    <div className="flex h-full">
       <ScanFlash flash={feedback.flash} />
       <CategorySidebar
         categories={mainCategories}
@@ -459,7 +573,29 @@ export function PosScreen({
             </div>
           </div>
         </div>
-        {subcategories.length > 0 && query.length === 0 && (
+        {runningLow.length > 0 && (
+          <div className="flex items-center gap-2 border-b px-4 py-2">
+            <button
+              type="button"
+              aria-pressed={showLowOnly}
+              onClick={() => setLowOnly((v) => !v)}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium ring-1 ring-inset transition-colors",
+                showLowOnly
+                  ? "bg-yellow-200 text-yellow-900 ring-yellow-300 dark:bg-yellow-400/30 dark:text-yellow-100"
+                  : "bg-yellow-50 text-yellow-800 ring-yellow-200 hover:bg-yellow-100 dark:bg-yellow-400/10 dark:text-yellow-200",
+              )}
+            >
+              <AlertTriangleIcon className="size-4" aria-hidden />
+              {runningLow.length} por acabarse
+            </button>
+            <StockLegend />
+            <span className="truncate text-xs text-muted-foreground">
+              {showLowOnly ? "Mostrando solo los que se acaban. Avisa a Almacén-Home." : "Toca para verlos y avisar a Almacén-Home."}
+            </span>
+          </div>
+        )}
+        {subcategories.length > 0 && query.length === 0 && !showLowOnly && (
           <div
             role="group"
             aria-label="Subcategorías"
@@ -488,13 +624,13 @@ export function PosScreen({
             <EmptyState
               icon={ShoppingBasketIcon}
               title="Aún no hay categorías"
-              description="Pide al administrador que cree las categorías y los productos de la tienda."
+              description="Pide al administrador que cree las categorías y los productos de Corpac-Hco."
             />
           ) : products.length === 0 ? (
             <EmptyState
               icon={ShoppingBasketIcon}
-              title="Aún no hay productos en la tienda"
-              description="Cuando el almacén traslade mercadería a la Tienda, aparecerá aquí lista para vender."
+              title="Aún no hay productos en Corpac-Hco"
+              description="Cuando Almacén-Home traslade mercadería a Corpac-Hco, aparecerá aquí lista para vender."
             />
           ) : visibleProducts.length === 0 ? (
             query.length > 0 ? (
@@ -506,13 +642,14 @@ export function PosScreen({
             ) : (
               <EmptyState
                 icon={ShoppingBasketIcon}
-                title="Sin productos en tienda en esta categoría"
-                description="Cuando el almacén traslade mercadería de esta categoría a la Tienda, aparecerá aquí."
+                title="Sin productos en Corpac-Hco en esta categoría"
+                description="Cuando Almacén-Home traslade mercadería de esta categoría a Corpac-Hco, aparecerá aquí."
               />
             )
           ) : (
             <ProductGrid
               products={visibleProducts}
+              stockOf={stockOf}
               onSelect={handleSelect}
             />
           )}
@@ -543,14 +680,16 @@ export function PosScreen({
           onPaymentTypeChange={setPaymentType}
           onIncrease={increaseQty}
           onDecrease={decreaseQty}
-          onSetQuantity={cart.setQuantity}
+          onSetQuantity={setLineQuantity}
+          maxQuantityOf={shelfOf}
           onRemove={cart.removeItem}
           gift={worker && giftAvailable ? { maxAmount: worker.policy.birthdayGiftMaxAmount } : null}
           onToggleGift={toggleGift}
           promoOptions={promoDiscounts}
           promo={promo}
           onSelectPromo={selectPromo}
-          discountUnits={worker?.policy.maxDiscountedUnitsPerSale ?? 0}
+          onLinePromo={cart.setLinePromo}
+          tickets={promo ? { total: ticketsTotal, used: ticketsUsed, onToggle: toggleDiscountUnit } : null}
           discountBlocked={discount?.limitReached === "daily"}
           points={workerPoints}
           onRedeem={() => {
@@ -585,14 +724,16 @@ export function PosScreen({
               showTitle={false}
               onIncrease={increaseQty}
               onDecrease={decreaseQty}
-              onSetQuantity={cart.setQuantity}
+              onSetQuantity={setLineQuantity}
+          maxQuantityOf={shelfOf}
               onRemove={cart.removeItem}
               gift={worker && giftAvailable ? { maxAmount: worker.policy.birthdayGiftMaxAmount } : null}
               onToggleGift={toggleGift}
               promoOptions={promoDiscounts}
               promo={promo}
               onSelectPromo={selectPromo}
-              discountUnits={worker?.policy.maxDiscountedUnitsPerSale ?? 0}
+              onLinePromo={cart.setLinePromo}
+          tickets={promo ? { total: ticketsTotal, used: ticketsUsed, onToggle: toggleDiscountUnit } : null}
               discountBlocked={discount?.limitReached === "daily"}
               points={workerPoints}
               onRedeem={() => {
@@ -608,6 +749,7 @@ export function PosScreen({
           </div>
         </SheetContent>
       </Sheet>
+      <SaleDocumentDialog sale={chargedSale} onClose={() => setChargedSale(null)} />
       <CheckoutDialog
         open={checkoutOpen}
         pricing={pricing}

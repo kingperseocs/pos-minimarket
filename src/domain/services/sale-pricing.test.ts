@@ -258,37 +258,102 @@ describe("buildWorkerDiscountRule", () => {
     assert.equal(rule.giftAllowed, false);
   });
 
-  it("needs 3 products: with 2 there is no discount", () => {
+  it("needs more than 3 products: with 3 there is no discount", () => {
     const { rule } = buildWorkerDiscountRule(policy, { discountedUnitsToday: 0 }, false);
-    const two = priceSale([{ unitPrice: 7, quantity: 2 }], rule, { id: 1, percent: 30 });
-    assert.equal(two.discountTotal, 0);
-    assert.equal(two.promo, null);
-    assert.deepEqual(two.belowMinimum, { have: 2, need: 3 });
+    const three = priceSale([{ unitPrice: 7, quantity: 3 }], rule, { id: 1, percent: 30 });
+    assert.equal(three.discountTotal, 0);
+    assert.equal(three.promo, null);
+    assert.deepEqual(three.belowMinimum, { have: 3, need: 4 });
   });
 
-  it("discounts the first 3: 3 products all, 4 products 3 of them", () => {
+  it("with 4 products discounts the first 3, the 4th pays full price", () => {
     const { rule } = buildWorkerDiscountRule(policy, { discountedUnitsToday: 0 }, false);
-    const three = priceSale([{ unitPrice: 5, quantity: 3 }], rule, { id: 1, percent: 20 });
-    assert.equal(three.lines[0].discountedQuantity, 3);
-    assert.equal(three.belowMinimum, null);
     const four = priceSale([{ unitPrice: 5, quantity: 4 }], rule, { id: 1, percent: 20 });
+    assert.equal(four.belowMinimum, null);
     assert.equal(four.lines[0].discountedQuantity, 3);
     assert.equal(four.unitsCapped, true);
   });
 
-  it("counts different products toward the 3 (2 + 1)", () => {
+  it("lets one product take another percentage (30% / 20% / 30%)", () => {
+    const { rule } = buildWorkerDiscountRule(policy, { discountedUnitsToday: 0 }, false);
+    const pct30 = { id: 3, percent: 30 };
+    const priced = priceSale(
+      [
+        { unitPrice: 10, quantity: 1 },
+        { unitPrice: 10, quantity: 1, promo: pct20 },
+        { unitPrice: 10, quantity: 1 },
+        { unitPrice: 10, quantity: 1, promo: pct20 },
+      ],
+      rule,
+      pct30,
+    );
+    assert.deepEqual(priced.lines.map((l) => l.discountAmount), [3, 2, 3, 0]);
+    assert.deepEqual(priced.lines.map((l) => l.percent), [30, 20, 30, 0]);
+    assert.deepEqual(priced.lines.map((l) => l.promoId), [3, 1, 3, null]);
+    assert.equal(priced.discountTotal, 8);
+  });
+
+  it("puts the discount on the units the cashier chose (the last 3)", () => {
+    const { rule } = buildWorkerDiscountRule(policy, { discountedUnitsToday: 0 }, false);
+    const priced = priceSale(
+      [
+        { unitPrice: 10, quantity: 1, discountUnits: 0 },
+        { unitPrice: 10, quantity: 2, discountUnits: 2 },
+        { unitPrice: 10, quantity: 1, discountUnits: 1 },
+      ],
+      rule,
+      pct20,
+    );
+    assert.deepEqual(priced.lines.map((l) => l.discountedQuantity), [0, 2, 1]);
+    assert.equal(priced.discountTotal, 6);
+  });
+
+  it("never discounts more units than allowed, whatever was chosen", () => {
+    const { rule } = buildWorkerDiscountRule(policy, { discountedUnitsToday: 0 }, false);
+    const priced = priceSale(
+      [
+        { unitPrice: 10, quantity: 3, discountUnits: 3 },
+        { unitPrice: 10, quantity: 2, discountUnits: 2 },
+      ],
+      rule,
+      pct20,
+    );
+    assert.deepEqual(priced.lines.map((l) => l.discountedQuantity), [3, 0]);
+  });
+
+  it("caps a choice at the line's units", () => {
+    const { rule } = buildWorkerDiscountRule(policy, { discountedUnitsToday: 0 }, false);
+    const priced = priceSale(
+      [
+        { unitPrice: 10, quantity: 1, discountUnits: 3 },
+        { unitPrice: 10, quantity: 3, discountUnits: 1 },
+      ],
+      rule,
+      pct20,
+    );
+    assert.deepEqual(priced.lines.map((l) => l.discountedQuantity), [1, 1]);
+  });
+
+  it("ignores a product's percentage while the sale has no discount", () => {
+    const { rule } = buildWorkerDiscountRule(policy, { discountedUnitsToday: 0 }, false);
+    const priced = priceSale([{ unitPrice: 10, quantity: 4, promo: pct20 }], rule, null);
+    assert.equal(priced.discountTotal, 0);
+  });
+
+  it("counts different products toward the minimum (2 + 1 + 1)", () => {
     const { rule } = buildWorkerDiscountRule(policy, { discountedUnitsToday: 0 }, false);
     const priced = priceSale(
       [
         { unitPrice: 5, quantity: 2 },
         { unitPrice: 8, quantity: 1 },
+        { unitPrice: 3, quantity: 1 },
       ],
       rule,
       { id: 1, percent: 20 },
     );
     assert.deepEqual(
       priced.lines.map((l) => l.discountedQuantity),
-      [2, 1],
+      [2, 1, 0],
     );
   });
 

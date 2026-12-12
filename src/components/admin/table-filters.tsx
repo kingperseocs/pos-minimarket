@@ -134,6 +134,8 @@ export function SelectFilter({
       value={current}
       onValueChange={(value) => write(param, !value || value === ALL ? null : value)}
       emptyText="Ninguna opción coincide"
+      clearable
+      clearLabel={`Quitar filtro: ${label}`}
       className={cn("w-full sm:w-56", className)}
     />
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRightIcon, PlusIcon, XIcon } from "lucide-react";
+import { CheckIcon, PlusIcon, StoreIcon, CupSodaIcon, XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { PaperNote } from "@/components/ui/paper-note";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   Select,
   SelectContent,
@@ -23,18 +24,38 @@ import { buildBarcodeIndex } from "@/domain/services/barcode-scan";
 import type { CaptureSource } from "@/domain/value-objects/capture-source";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useScanner } from "@/hooks/use-scanner";
-import { describeUnits } from "@/domain/services/packaging";
+import { displayLocationName } from "@/domain/services/location-display";
+import { transferSentences } from "@/domain/services/packaging-description";
 import { cn } from "@/lib/utils";
+import type { LocationKind } from "@/domain/entities/inventory";
+import { LOCATION_KIND_LABELS } from "@/domain/entities/inventory";
 
 export type TransferProductOption = {
   id: number;
   name: string;
   // Units in the Almacén right now.
   available: number;
-  // Units already in the Tienda.
-  inStore: number;
+  // Units already at each point of sale, by location id.
+  atPoint: Record<number, number>;
   barcode: string | null;
-  presentations: { id: number; name: string; unitsTotal: number; barcode: string | null }[];
+  presentations: {
+    id: number;
+    name: string;
+    unitsTotal: number;
+    barcode: string | null;
+    // What it contains (null = units), to say "cada Caja trae 18 Paquetes".
+    parentId?: number | null;
+    qtyOfParent?: number;
+  }[];
+};
+
+// A point of sale it can go to (the kiosk or a vending machine).
+export type TransferDestination = {
+  id: number;
+  name: string;
+  kind: LocationKind;
+  address: string | null;
+  cover: string | null;
 };
 
 const UNIT = "unit";
@@ -66,16 +87,32 @@ function smallestPack(product: TransferProductOption | undefined) {
   return String(packs.reduce((a, b) => (b.unitsTotal < a.unitsTotal ? b : a)).id);
 }
 
-// Almacén → Tienda: from then on the products show up at the till.
+// Almacén → a point of sale: the kiosk (then it sells at the till) or a
+// vending machine.
 export function TransferForm({
   products,
+  destinations,
+  initialDestinationId,
   doneHref,
 }: {
   products: TransferProductOption[];
+  destinations: TransferDestination[];
+  // Preselected point (?a=id), else the kiosk.
+  initialDestinationId?: number;
   // Where to go once saved (admin history or the warehouse home).
   doneHref: string;
 }) {
   const router = useRouter();
+  const [destinationId, setDestinationId] = useState<number | null>(
+    () =>
+      destinations.find((d) => d.id === initialDestinationId)?.id ??
+      destinations.find((d) => d.kind === "store")?.id ??
+      destinations[0]?.id ??
+      null,
+  );
+  const destination = destinations.find((d) => d.id === destinationId) ?? null;
+  // Shown with the store's own names (Corpac-Hco); a machine keeps its name.
+  const toName = destination ? displayLocationName(destination.name) : "el punto de venta";
   const [isPending, startTransition] = useTransition();
   const [lines, setLines] = useState<Line[]>([newLine()]);
   const [note, setNote] = useState("");
@@ -150,7 +187,7 @@ export function TransferForm({
     if (!product) {
       // Codes only cover what the Almacén holds: anything else isn't here.
       feedback.fail();
-      toast.error("Ese producto no tiene stock en el Almacén", { id: "scan-unknown" });
+      toast.error("Ese producto no tiene stock en Almacén-Home", { id: "scan-unknown" });
       return;
     }
     const presentation =
@@ -190,7 +227,12 @@ export function TransferForm({
     event.preventDefault();
     setError(null);
     startTransition(async () => {
+      if (!destination) {
+        setError("Elige a dónde llevas los productos");
+        return;
+      }
       const result = await transferStock({
+        toLocationId: destination.id,
         note,
         lines: lines.map((line) => ({
           productId: line.productId,
@@ -203,7 +245,11 @@ export function TransferForm({
         setError(result.error);
         return;
       }
-      toast.success(`Traslado #${result.data.id} listo: ya se puede vender en caja`);
+      toast.success(
+        destination.kind === "store"
+          ? `Traslado #${result.data.id} listo: ya se puede vender en caja`
+          : `Traslado #${result.data.id} listo: quedó registrado en ${displayLocationName(destination.name)}`,
+      );
       draft.clear();
       router.push(doneHref);
     });
@@ -211,17 +257,15 @@ export function TransferForm({
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-      <div className="flex items-center gap-3 text-sm font-medium">
-        <span className="rounded-lg border px-3 py-1.5">Almacén</span>
-        <ArrowRightIcon className="size-4 text-muted-foreground" />
-        <span className="rounded-lg border border-primary bg-primary/5 px-3 py-1.5">
-          Tienda
-        </span>
-      </div>
+      <DestinationPicker
+        destinations={destinations}
+        value={destinationId}
+        onChange={setDestinationId}
+      />
 
       <div className="flex flex-col gap-3">
         <ScanHint lastScanAt={lastScanAt} flash={feedback.flash}>
-          Dispara el lector sobre lo que llevas a la Tienda.
+          Dispara el lector sobre lo que llevas a {toName}.
         </ScanHint>
         {lines.map((line, index) => {
           const product = products.find((p) => String(p.id) === line.productId);
@@ -247,32 +291,27 @@ export function TransferForm({
                 <div className="flex items-end gap-2">
                   <div className="flex flex-1 flex-col gap-2">
                     <Label htmlFor={`product-${line.key}`} required>Producto {index + 1}</Label>
-                    <Select
+                    <SearchableSelect
+                      id={`product-${line.key}`}
                       value={line.productId || null}
                       onValueChange={(value) =>
                         value &&
                         update(line.key, {
-                          productId: value as string,
+                          productId: value,
                           presentation: smallestPack(products.find((p) => String(p.id) === value)),
                           captureSource: "manual",
                         })
                       }
-                      items={products.map((p) => ({
+                      placeholder="Elige el producto"
+                      searchPlaceholder="Buscar por nombre o código…"
+                      emptyText="Ningún producto coincide"
+                      options={products.map((p) => ({
                         value: String(p.id),
-                        label: `${p.name} (${p.available} en Almacén)`,
+                        label: `${p.name} (${p.available} en Almacén-Home)`,
+                        // Searchable by its barcode too.
+                        hint: p.barcode ?? undefined,
                       }))}
-                    >
-                      <SelectTrigger id={`product-${line.key}`} className="w-full">
-                        <SelectValue placeholder="Elige el producto" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {products.map((p) => (
-                          <SelectItem key={p.id} value={String(p.id)}>
-                            {p.name} ({p.available} en Almacén)
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    />
                   </div>
                   <Button
                     type="button"
@@ -329,25 +368,17 @@ export function TransferForm({
                   </div>
                 </div>
                 {product && units > 0 && (
-                  <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-lg border bg-muted/30 p-3 text-sm tabular-nums">
-                    <dt className="text-muted-foreground">Llevas a la Tienda</dt>
-                    <dd className="font-semibold">
-                      {pack ? `${line.quantity} ${pack.name} = ${units} und` : `${units} und`}
-                    </dd>
-                    <dt className="text-muted-foreground">Almacén</dt>
-                    <dd className={cn(tooMany && "font-medium text-destructive")}>
-                      {tooMany
-                        ? `Solo hay ${describeUnits(product.available, sayIn)}${sayIn ? ` (${product.available} und)` : ""}`
-                        : `${product.available} und → quedan ${product.available - units} und` +
-                          (sayIn && product.available - units >= sayIn.unitsTotal
-                            ? ` (${describeUnits(product.available - units, sayIn)})`
-                            : "")}
-                    </dd>
-                    <dt className="text-muted-foreground">Tienda</dt>
-                    <dd>
-                      {product.inStore} und → tendrá {product.inStore + (tooMany ? 0 : units)} und
-                    </dd>
-                  </dl>
+                  <TransferSummary
+                    {...transferSentences({
+                      quantity: Number(line.quantity) || 0,
+                      pack,
+                      packs: product.presentations,
+                      sayIn,
+                      available: product.available,
+                      inStore: destination ? (product.atPoint[destination.id] ?? 0) : 0,
+                      destination: toName,
+                    })}
+                  />
                 )}
               </CardContent>
             </Card>
@@ -384,10 +415,100 @@ export function TransferForm({
           draftStatus={draft.status}
           className="mr-auto"
         />
-        <Button type="submit" size="lg" disabled={isPending}>
-          {isPending ? "Trasladando..." : "Trasladar a Tienda"}
+        <Button type="submit" size="lg" disabled={isPending || !destination}>
+          {isPending ? "Trasladando..." : `Trasladar a ${destination ? displayLocationName(destination.name) : "un punto"}`}
         </Button>
       </div>
     </form>
+  );
+}
+
+// "¿A dónde lo llevas?": one card per active point of sale, cover photo,
+// name and type. Radio semantics so the keyboard and screen readers work.
+function DestinationPicker({
+  destinations,
+  value,
+  onChange,
+}: {
+  destinations: TransferDestination[];
+  value: number | null;
+  onChange: (id: number) => void;
+}) {
+  if (destinations.length === 0) {
+    return (
+      <p role="alert" className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+        No hay puntos de venta activos. El administrador los crea en Ubicaciones.
+      </p>
+    );
+  }
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 text-sm font-medium">¿A dónde lo llevas?</legend>
+      <div role="radiogroup" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {destinations.map((d) => {
+          const selected = d.id === value;
+          const Icon = d.kind === "vending" ? CupSodaIcon : StoreIcon;
+          return (
+            <button
+              key={d.id}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => onChange(d.id)}
+              className={cn(
+                "group relative flex flex-col overflow-hidden rounded-xl border bg-card text-left transition-all",
+                "outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                selected ? "border-primary ring-2 ring-primary" : "hover:-translate-y-0.5 hover:shadow-md",
+              )}
+            >
+              <div className="relative aspect-[16/9] w-full bg-muted">
+                {d.cover ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={d.cover} alt="" className="size-full object-cover" loading="lazy" />
+                ) : (
+                  <div className="flex size-full items-center justify-center text-muted-foreground">
+                    <Icon className="size-8" />
+                  </div>
+                )}
+                {selected && (
+                  <span className="absolute top-2 right-2 flex size-6 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                    <CheckIcon className="size-4" />
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-col gap-0.5 p-3">
+                <span className="truncate text-sm font-semibold">{displayLocationName(d.name)}</span>
+                <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <Icon className="size-3.5" />
+                  {LOCATION_KIND_LABELS[d.kind]}
+                </span>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+// What the transfer does, in plain sentences: what you take, what stays in
+// the Almacén and how the Tienda ends up.
+function TransferSummary({
+  carry,
+  warehouse,
+  store,
+  tooMany,
+}: {
+  carry: string;
+  warehouse: string;
+  store: string;
+  tooMany: boolean;
+}) {
+  return (
+    <ul className="flex flex-col gap-1.5 rounded-lg border bg-muted/30 p-3 text-sm">
+      <li className="font-medium">{carry}</li>
+      <li className={cn("text-muted-foreground", tooMany && "font-medium text-destructive")}>{warehouse}</li>
+      <li className="text-muted-foreground">{store}</li>
+    </ul>
   );
 }

@@ -5,6 +5,8 @@ import { getSalesAnalyticsUseCase } from "@/application/use-cases/dashboard/sale
 import { getSetupProgressUseCase } from "@/application/use-cases/dashboard/setup-progress";
 import { getExpiringLotsUseCase } from "@/application/use-cases/inventory/get-inventory";
 import { ExpiringLotsPanel } from "@/components/admin/inventory/expiring-lots-panel";
+import { LowStockCard } from "@/components/admin/inventory/low-stock-card";
+import { getLowStockAlertsUseCase } from "@/application/use-cases/inventory/get-low-stock";
 import { SalesAnalyticsSection } from "@/components/admin/analytics/sales-analytics-section";
 import { PendingTasksPopover } from "@/components/admin/pending-tasks-popover";
 import { setupSteps } from "@/components/admin/setup-steps";
@@ -38,6 +40,11 @@ async function PendingSection() {
   return <PendingTasksPopover steps={setupSteps(progress)} cash={cash} />;
 }
 
+async function LowStockSection() {
+  const alerts = await getLowStockAlertsUseCase(inventoryRepository);
+  return <LowStockCard alerts={alerts} />;
+}
+
 async function ExpiringSection() {
   const { lots, todayKey } = await getExpiringLotsUseCase(inventoryRepository);
   return <ExpiringLotsPanel lots={lots} todayKey={todayKey} limit={5} />;
@@ -66,7 +73,7 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
         <div>
           <h1 className="text-xl font-semibold">Dashboard</h1>
           <p className="text-muted-foreground">
-            Gestiona tu tienda y mira cómo van tus ventas.
+            Gestiona Corpac-Hco y mira cómo van tus ventas.
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -87,6 +94,9 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
           </Suspense>
         </div>
       </div>
+      <Suspense fallback={null}>
+        <LowStockSection />
+      </Suspense>
       <Suspense fallback={<Skeleton className="h-[40rem] rounded-xl" />}>
         <AnalyticsSection period={period} demo={demo} />
       </Suspense>

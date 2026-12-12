@@ -68,6 +68,9 @@ export default async function PosPage() {
         categoryIcon: p.categoryIcon,
         priceSale: p.priceSale,
         imageUrl: p.imageUrl,
+        storeUnits: p.storeUnits ?? 0,
+        minStock: p.minStock,
+        criticalStock: p.criticalStock,
       }))}
     />
   );

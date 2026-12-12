@@ -34,6 +34,9 @@ export interface ReceivingRepository {
   // without cost; the receipt waits for its invoice.
   createReception(data: NewReception): Promise<{ id: number }>;
   findReceiptForInvoice(id: number): Promise<ReceiptForInvoice | null>;
+  // The invoice photo, added or replaced while the invoice is pending.
+  // False when the receipt doesn't exist or its invoice is registered.
+  setInvoicePhoto(id: number, url: string): Promise<boolean>;
   // Step 2 by the admin, in one transaction: the invoiced lines and their
   // cost (also on the receipt's Kardex movements), the products' new
   // average cost, the gaps against what arrived, the total and due date.

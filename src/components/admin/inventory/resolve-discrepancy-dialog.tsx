@@ -24,7 +24,7 @@ const MISSING: { value: DiscrepancyResolution; label: string; help: string }[] =
   {
     value: "replenished",
     label: "El proveedor lo trajo",
-    help: "Las unidades entran ahora al Almacén.",
+    help: "Las unidades entran ahora a Almacén-Home.",
   },
   {
     value: "credited",
@@ -42,12 +42,12 @@ const EXTRA: { value: DiscrepancyResolution; label: string; help: string }[] = [
   {
     value: "kept",
     label: "Nos quedamos",
-    help: "Las unidades extra ya están en el Almacén.",
+    help: "Las unidades extra ya están en Almacén-Home.",
   },
   {
     value: "returned",
     label: "Se devolvió",
-    help: "Las unidades extra salen del Almacén.",
+    help: "Las unidades extra salen de Almacén-Home.",
   },
 ];
 

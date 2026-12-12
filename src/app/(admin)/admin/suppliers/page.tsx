@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { listActiveCategoriesUseCase } from "@/application/use-cases/categories/list-categories";
 import { listSuppliersUseCase } from "@/application/use-cases/suppliers/save-supplier";
 import { PageHeader } from "@/components/admin/page-header";
+import { StockFlowGuide } from "@/components/admin/inventory/stock-flow-guide";
 import { SupplierForm } from "@/components/admin/suppliers/supplier-form";
 import { SupplierTable } from "@/components/admin/suppliers/supplier-table";
 import { Button } from "@/components/ui/button";
@@ -47,15 +48,18 @@ async function SuppliersContent({ filters }: { filters: SupplierFilters }) {
         title="Proveedores"
         description="Empresas a las que compras y las categorías que te traen."
         action={
-          <SupplierForm
-            categories={options}
-            trigger={
-              <Button>
-                <PlusIcon data-icon="inline-start" />
-                Nuevo proveedor
-              </Button>
-            }
-          />
+          <div className="flex items-center gap-2">
+            <StockFlowGuide />
+            <SupplierForm
+              categories={options}
+              trigger={
+                <Button>
+                  <PlusIcon data-icon="inline-start" />
+                  Nuevo proveedor
+                </Button>
+              }
+            />
+          </div>
         }
       />
       {suppliers.length > 0 && (

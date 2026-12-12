@@ -8,6 +8,7 @@ import {
   type SupplierPaymentMethod,
 } from "@/domain/entities/receiving";
 import { AUDIT_EVENT_LABELS, type AuditEventType } from "@/domain/entities/audit";
+import { LOCATION_KIND_LABELS, type LocationKind } from "@/domain/entities/inventory";
 import { USER_ROLE_LABELS, type UserRole } from "@/domain/entities/user";
 import { WORKER_STATUS_LABELS, type WorkerStatus } from "@/domain/entities/worker";
 import { STORE_TIME_ZONE } from "@/domain/value-objects/store-time";
@@ -20,7 +21,8 @@ export type AuditModule =
   | "descuentos"
   | "asistencia"
   | "caja"
-  | "inventario";
+  | "inventario"
+  | "ubicaciones";
 
 export const AUDIT_MODULES: AuditModule[] = [
   "sesion",
@@ -29,6 +31,7 @@ export const AUDIT_MODULES: AuditModule[] = [
   "asistencia",
   "caja",
   "inventario",
+  "ubicaciones",
 ];
 
 export const AUDIT_MODULE_LABELS: Record<AuditModule, string> = {
@@ -37,7 +40,8 @@ export const AUDIT_MODULE_LABELS: Record<AuditModule, string> = {
   descuentos: "Descuentos y metas",
   asistencia: "Asistencia y turnos",
   caja: "Caja",
-  inventario: "Inventario y almacén",
+  inventario: "Inventario y Almacén-Home",
+  ubicaciones: "Ubicaciones",
 };
 
 // Exhaustive: a new event type does not compile until it has a module.
@@ -63,6 +67,7 @@ const EVENT_MODULES: Record<AuditEventType, AuditModule> = {
   courtesy_denied: "caja",
   sold_without_stock: "caja",
   sold_expired: "caja",
+  worker_discount_line_changed: "caja",
   shift_opened_off_schedule: "caja",
   stock_adjusted: "inventario",
   receipt_paid: "inventario",
@@ -84,6 +89,10 @@ const EVENT_MODULES: Record<AuditEventType, AuditModule> = {
   work_shifts_pasted: "asistencia",
   work_shift_template_applied: "asistencia",
   clock_out_with_open_till: "asistencia",
+  location_created: "ubicaciones",
+  location_updated: "ubicaciones",
+  location_deactivated: "ubicaciones",
+  location_reactivated: "ubicaciones",
 };
 
 export function auditEventModule(type: AuditEventType): AuditModule {
@@ -170,6 +179,21 @@ const FIELD_LABELS: Record<string, string> = {
   changed: "Cambiados",
   channel: "Dónde",
   gave: "Entregado",
+  kind: "Tipo",
+  description: "Descripción",
+  address: "Dirección",
+  reference: "Referencia",
+  mapsUrl: "Enlace de Google Maps",
+  latitude: "Latitud",
+  longitude: "Longitud",
+  machineCode: "Código de la máquina",
+  machineModel: "Modelo de la máquina",
+  machineChannels: "Canales de la máquina",
+  contactName: "Contacto",
+  contactPhone: "Teléfono de contacto",
+  restockHours: "Horario para reponer",
+  sortOrder: "Orden",
+  photos: "Fotos",
   before: "Antes",
   after: "Después",
 };
@@ -224,6 +248,7 @@ export function auditValue(key: string, value: unknown): string {
   const text = String(value);
   if (key === "status") return WORKER_STATUS_LABELS[text as WorkerStatus] ?? text;
   if (key === "role") return USER_ROLE_LABELS[text as UserRole] ?? text;
+  if (key === "kind") return LOCATION_KIND_LABELS[text as LocationKind] ?? text;
   if (key === "channel") return CHANNELS[text] ?? text;
   if (key === "action") return PROMO_ACTIONS[text] ?? text;
   if (key === "method" || key === "previousMethod") {
@@ -414,6 +439,16 @@ export function auditEventDescription(event: {
       return goodsReceivedDetail(payload);
     case "receipt_invoiced":
       return receiptInvoicedDetail(payload);
+    case "worker_discount_line_changed":
+      // "Galleta Ritz: 30% → 20% (−S/ 1.56) — Juan Pérez".
+      return [
+        `${String(payload.productName ?? "")}: ${String(payload.fromPercent ?? 0)}% → ${String(payload.toPercent ?? 0)}%${
+          typeof payload.discountAmount === "number" ? ` (−${formatSoles(payload.discountAmount)})` : ""
+        }`,
+        event.workerName,
+      ]
+        .filter(Boolean)
+        .join(" — ");
   }
   if (WORKER_EVENT_TYPES.has(type)) {
     const detail = workerEventDetail(type, payload);

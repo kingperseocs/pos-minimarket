@@ -1,11 +1,10 @@
-import { ArrowLeftIcon } from "lucide-react";
+import { displayLocationName } from "@/domain/services/location-display";
 import Link from "next/link";
 import { Suspense } from "react";
 import { getDailyCountUseCase } from "@/application/use-cases/inventory/daily-count";
 import { listAllProductsUseCase } from "@/application/use-cases/products/list-products";
 import { listPresentationsUseCase } from "@/application/use-cases/products/save-presentation";
 import { DailyCountForm } from "@/components/warehouse/daily-count-form";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   dailyCountRepository,
@@ -54,7 +53,7 @@ async function CountContent({ locationParam }: { locationParam: unknown }) {
                 : "hover:bg-muted",
             )}
           >
-            {l.name}
+            {displayLocationName(l.name)}
           </Link>
         ))}
       </nav>
@@ -62,7 +61,7 @@ async function CountContent({ locationParam }: { locationParam: unknown }) {
         // Remount when switching location: fresh entries.
         key={location.id}
         locationId={location.id}
-        locationName={location.name}
+        locationName={displayLocationName(location.name)}
         products={products}
         codes={codes}
       />
@@ -77,15 +76,6 @@ export default async function DailyCountPage({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-2">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Volver al almacén"
-          nativeButton={false}
-          render={<Link href="/almacen" />}
-        >
-          <ArrowLeftIcon />
-        </Button>
         <h1 className="font-heading text-xl font-semibold">Conteo del día</h1>
       </div>
       <Suspense fallback={<Skeleton className="h-96 rounded-xl" />}>

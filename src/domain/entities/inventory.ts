@@ -1,4 +1,4 @@
-export type LocationKind = "warehouse" | "store";
+export type LocationKind = "warehouse" | "store" | "vending";
 
 export interface Location {
   id: number;
@@ -7,9 +7,13 @@ export interface Location {
 }
 
 export const LOCATION_KIND_LABELS: Record<LocationKind, string> = {
-  warehouse: "Almacén",
-  store: "Tienda",
+  warehouse: "Almacén-Home",
+  store: "Quiosco",
+  vending: "Máquina expendedora",
 };
+
+// Where products are sold (the Almacén only keeps them).
+export const isPointOfSale = (kind: LocationKind) => kind !== "warehouse";
 
 export type StockMovementType =
   | "opening"
@@ -70,6 +74,17 @@ export interface ProductStock {
   tracksExpiry: boolean;
   // The category's warning window, in days.
   expiryWarningDays: number;
+  categoryId: number;
+  // Effective "por acabarse" threshold (the product's or its category's).
+  minStock: number;
+  // Effective "crítico" level (the product's, its category's, or half the minimum).
+  criticalStock: number;
+  // What the product itself sets (null = follow the category) and what the
+  // category sets, for the "Niveles de stock" screen.
+  minStockOverride: number | null;
+  criticalStockOverride: number | null;
+  categoryMinStock: number;
+  categoryCriticalStock: number | null;
   lots: StockLot[];
 }
 

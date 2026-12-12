@@ -29,6 +29,7 @@ const EVENT_TONES: Partial<Record<AuditEventType, string>> = {
   worker_suspended: DANGER,
   sold_without_stock: WARN,
   sold_expired: DANGER,
+  worker_discount_line_changed: WARN,
   stock_adjusted: WARN,
   attendance_added: WARN,
   attendance_correction_requested: WARN,

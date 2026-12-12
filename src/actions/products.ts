@@ -9,6 +9,7 @@ import {
 } from "@/application/use-cases/products/save-presentation";
 import { setProductActiveUseCase } from "@/application/use-cases/products/set-product-active";
 import { updateProductUseCase } from "@/application/use-cases/products/update-product";
+import { updateStockLevelsUseCase } from "@/application/use-cases/inventory/update-stock-levels";
 import { idSchema } from "@/application/validation/id";
 import { requirePermission } from "@/infrastructure/auth/guards";
 import {
@@ -49,6 +50,19 @@ export async function updateProduct(input: unknown) {
         presentations: presentationRepository,
         images: imageStorage,
       },
+      input,
+    );
+
+    revalidateCatalogViews();
+  });
+}
+
+// "Niveles de stock": minimum and critical level of many products at once.
+export async function updateStockLevels(input: unknown) {
+  return runAction(async () => {
+    await requireAdmin();
+    await updateStockLevelsUseCase(
+      { products: productRepository, categories: categoryRepository },
       input,
     );
 

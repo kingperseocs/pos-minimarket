@@ -1,3 +1,4 @@
+import { displayLocationName } from "@/domain/services/location-display";
 import {
   ArrowRightLeftIcon,
   PackageOpenIcon,
@@ -26,7 +27,7 @@ import {
   receivingRepository,
 } from "@/infrastructure/repositories";
 
-async function InventoryContent() {
+async function InventoryContent({ lowOnly }: { lowOnly: boolean }) {
   const [{ locations, stock }, expiring, gaps, counts, uninvoiced] = await Promise.all([
     getInventoryUseCase(inventoryRepository),
     getExpiringLotsUseCase(inventoryRepository),
@@ -48,7 +49,7 @@ async function InventoryContent() {
         title="Inventario"
         description={
           <>
-            La mercadería entra al Almacén, pasa a la Tienda y desde ahí se
+            La mercadería entra a Almacén-Home, pasa a Corpac-Hco y desde ahí se
             vende.{" "}
             <Link href="/admin/inventory/ingresos" className="underline">
               Ingresos
@@ -64,6 +65,10 @@ async function InventoryContent() {
             ·{" "}
             <Link href="/admin/inventory/conteos" className="underline">
               Conteos
+            </Link>{" "}
+            ·{" "}
+            <Link href="/admin/inventory/niveles" className="underline">
+              Niveles de stock
             </Link>
           </>
         }
@@ -82,7 +87,7 @@ async function InventoryContent() {
               render={<Link href="/admin/inventory/traslados/nuevo" />}
             >
               <ArrowRightLeftIcon data-icon="inline-start" />
-              Trasladar a Tienda
+              Trasladar a un punto
             </Button>
           </div>
         }
@@ -110,8 +115,8 @@ async function InventoryContent() {
           <TriangleAlertIcon />
           <AlertTitle>
             {uninvoiced === 1
-              ? "1 recepción del Almacén espera su factura"
-              : `${uninvoiced} recepciones del Almacén esperan su factura`}
+              ? "1 recepción de Almacén-Home espera su factura"
+              : `${uninvoiced} recepciones de Almacén-Home esperan su factura`}
           </AlertTitle>
           <AlertDescription>
             La mercadería ya está en stock, pero falta registrar cuánto se pagó.{" "}
@@ -158,7 +163,7 @@ async function InventoryContent() {
         <EmptyState
           icon={PackageOpenIcon}
           title="Aún no hay productos"
-          description="Registra tus productos y luego ingresa su mercadería al Almacén."
+          description="Registra tus productos y luego ingresa su mercadería a Almacén-Home."
           action={
             <Button
               nativeButton={false}
@@ -174,7 +179,7 @@ async function InventoryContent() {
             <EmptyState
               icon={WarehouseIcon}
               title="Todavía no hay mercadería registrada"
-              description="Registra el primer pedido que llegó con Ingresar mercadería. Después trasládalo a la Tienda para venderlo."
+              description="Registra el primer pedido que llegó con Ingresar mercadería. Después trasládalo a Corpac-Hco para venderlo."
               className="py-8"
             />
           )}
@@ -184,7 +189,8 @@ async function InventoryContent() {
           />
           <InventoryTable
             rows={stock}
-            locations={locations.map((l) => ({ id: l.id, name: l.name }))}
+            locations={locations.map((l) => ({ id: l.id, name: displayLocationName(l.name), kind: l.kind }))}
+            initialLowOnly={lowOnly}
           />
         </>
       )}
@@ -192,10 +198,11 @@ async function InventoryContent() {
   );
 }
 
-export default function AdminInventoryPage() {
+export default async function AdminInventoryPage({ searchParams }: PageProps<"/admin/inventory">) {
+  const { estado } = await searchParams;
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <InventoryContent />
+      <InventoryContent lowOnly={estado === "por-acabarse"} />
     </Suspense>
   );
 }

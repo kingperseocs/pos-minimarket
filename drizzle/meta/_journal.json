@@ -295,6 +295,41 @@
       "when": 1796677971047,
       "tag": "0041_audit_ip",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796681971519,
+      "tag": "0042_locations",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796837763965,
+      "tag": "0043_min_stock",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796864109296,
+      "tag": "0044_notifications_sent",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796866245948,
+      "tag": "0045_sale_item_promo",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797079031727,
+      "tag": "0046_critical_stock",
+      "breakpoints": true
     }
   ]
 }

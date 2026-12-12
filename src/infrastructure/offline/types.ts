@@ -29,6 +29,8 @@ export type PendingSale = {
     discountPercent?: number;
     isCourtesy?: boolean;
     captureSource?: CaptureSource;
+    // Option picked for this product instead of the sale's percentage.
+    promoDiscountId?: number;
   }[];
   total: number;
   clientCreatedAt: string;

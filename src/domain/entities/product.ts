@@ -23,6 +23,16 @@ export interface Product {
   // Effective: the override, or else the category's setting.
   tracksExpiry: boolean;
   expiryWarningDays: number;
+  // Set on the product itself; null = follow the category.
+  minStockOverride: number | null;
+  // Effective low-stock threshold (the override or the category's).
+  minStock: number;
+  // Set on the product itself; null = follow the category.
+  criticalStockOverride: number | null;
+  // Effective "crítico" level (the override, the category's, or half the minimum).
+  criticalStock: number;
+  // Units in the Tienda; only filled for what the till sells.
+  storeUnits?: number;
   imageUrl: string | null;
   // One unit's content, as in the catalog ("31.5 g"); null = not entered.
   netContent: number | null;

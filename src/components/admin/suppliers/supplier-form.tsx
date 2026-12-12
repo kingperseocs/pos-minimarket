@@ -754,7 +754,7 @@ export function SupplierForm({
                   onChange={setDeliveryDays}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Los días que llega el pedido a la tienda.
+                  Los días que llega el pedido a Corpac-Hco.
                 </p>
               </div>
 

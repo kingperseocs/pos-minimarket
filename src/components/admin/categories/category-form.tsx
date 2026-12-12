@@ -39,6 +39,7 @@ import {
 } from "@/domain/entities/category";
 import { CATEGORY_ICON_COMPONENTS } from "@/components/pos/pos-icons";
 import { InfoHint } from "@/components/info-hint";
+import { defaultCriticalStock } from "@/domain/services/stock-alert";
 
 export type EditableCategory = {
   id: number;
@@ -48,6 +49,9 @@ export type EditableCategory = {
   sortOrder: number;
   tracksExpiry: boolean;
   expiryWarningDays: number;
+  minStock: number;
+  // null = half the minimum.
+  criticalStock?: number | null;
 };
 
 // Select value for "it is a main category".
@@ -80,6 +84,8 @@ export function CategoryForm({
   const [sortOrder, setSortOrder] = useState("0");
   const [tracksExpiry, setTracksExpiry] = useState(false);
   const [warningDays, setWarningDays] = useState("30");
+  const [minStock, setMinStock] = useState("5");
+  const [criticalStock, setCriticalStock] = useState("");
   const [error, setError] = useState<string | null>(null);
   // It can't belong to itself.
   const parentOptions = mainCategories.filter((c) => c.id !== category?.id);
@@ -91,9 +97,11 @@ export function CategoryForm({
     sortOrder: String(category?.sortOrder ?? nextSortOrder),
     tracksExpiry: category?.tracksExpiry ?? false,
     warningDays: String(category?.expiryWarningDays ?? 30),
+    minStock: String(category?.minStock ?? 5),
+    criticalStock: category?.criticalStock?.toString() ?? "",
   };
   type FormState = typeof savedForm;
-  const form: FormState = { name, parent, icon, sortOrder, tracksExpiry, warningDays };
+  const form: FormState = { name, parent, icon, sortOrder, tracksExpiry, warningDays, minStock, criticalStock };
   // Unsaved changes survive closing the dialog by accident.
   const draft = useFormDraft({
     key: `category:${category?.id ?? "new"}`,
@@ -110,6 +118,8 @@ export function CategoryForm({
     setSortOrder(merged.sortOrder);
     setTracksExpiry(merged.tracksExpiry);
     setWarningDays(merged.warningDays);
+    setMinStock(merged.minStock);
+    setCriticalStock(merged.criticalStock ?? "");
   }
 
   function handleClear() {
@@ -144,6 +154,8 @@ export function CategoryForm({
         sortOrder,
         tracksExpiry,
         expiryWarningDays: warningDays,
+        minStock,
+        criticalStock,
       };
       const result = category
         ? await updateCategory({ id: category.id, ...input })
@@ -335,6 +347,44 @@ export function CategoryForm({
                   Ej. adornos o útiles. Puedes cambiarlo en un producto puntual.
                 </p>
               )}
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="category-min-stock">Stock mínimo por defecto</Label>
+              <div className="flex items-center gap-2 text-sm">
+                <span>Avisar cuando queden</span>
+                <Input
+                  id="category-min-stock"
+                  type="number"
+                  min={0}
+                  max={9999}
+                  step={1}
+                  value={minStock}
+                  onChange={(event) => setMinStock(event.target.value)}
+                  className="w-20"
+                />
+                <span>unidades o menos (amarillo).</span>
+              </div>
+              <div className="flex items-center gap-2 text-sm">
+                <span>Por acabarse con</span>
+                <Input
+                  id="category-critical-stock"
+                  aria-label="Stock crítico por defecto"
+                  type="number"
+                  min={0}
+                  max={9999}
+                  step={1}
+                  value={criticalStock}
+                  onChange={(event) => setCriticalStock(event.target.value)}
+                  placeholder={`Auto: ${defaultCriticalStock(Number(minStock) || 0)}`}
+                  className="w-24"
+                />
+                <span>o menos (naranja).</span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Vale para Corpac-Hco y Almacén-Home por separado. Cada producto puede tener sus propios
+                niveles; 0 = avisar solo cuando se acabe. Crítico vacío = la mitad del mínimo.
+              </p>
             </div>
 
             {error && (

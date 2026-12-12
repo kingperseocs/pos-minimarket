@@ -124,7 +124,7 @@ export function MyPointsView() {
             <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
             <p>
               ¿Ves una compra que <strong>no hiciste</strong>? Avisa al encargado de
-              la tienda: alguien podría estar usando tu DNI.
+              Corpac-Hco: alguien podría estar usando tu DNI.
             </p>
           </div>
 

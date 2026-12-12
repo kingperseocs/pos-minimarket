@@ -65,7 +65,9 @@ export const loyaltyMovementTypeEnum = pgEnum("loyalty_movement_type", [
   "redeem",
 ]);
 
-export const locationKindEnum = pgEnum("location_kind", ["warehouse", "store"]);
+// warehouse: the Almacén (doesn't sell); store: the kiosk with the till;
+// vending: a vending machine somewhere in the city.
+export const locationKindEnum = pgEnum("location_kind", ["warehouse", "store", "vending"]);
 export const cashShiftStatusEnum = pgEnum("cash_shift_status", [
   "open",
   "closed",
@@ -244,6 +246,12 @@ export const categories = pgTable(
     // lots), and how many days before expiring they are flagged.
     tracksExpiry: boolean("tracks_expiry").notNull().default(false),
     expiryWarningDays: integer("expiry_warning_days").notNull().default(30),
+    // Units at or under which a product of this category is "por acabarse"
+    // (the Tienda and the Almacén, each on its own). Products may override.
+    minStock: integer("min_stock").notNull().default(5),
+    // At or under it the product is "crítico" (orange). Products may
+    // override; null = half the minimum.
+    criticalStock: integer("critical_stock"),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -261,6 +269,11 @@ export const categories = pgTable(
       name: "categories_parent_fk",
     }),
     index("categories_parent_idx").on(table.parentId),
+    check("categories_min_stock_valid", sql`${table.minStock} >= 0`),
+    check(
+      "categories_critical_stock_valid",
+      sql`${table.criticalStock} is null or (${table.criticalStock} >= 0 and ${table.criticalStock} < ${table.minStock})`,
+    ),
   ],
 );
 
@@ -300,6 +313,11 @@ export const products = pgTable(
     trackStock: boolean("track_stock").notNull().default(false),
     // Overrides the category's tracks_expiry; null = follow the category.
     tracksExpiry: boolean("tracks_expiry"),
+    // Overrides the category's min_stock; null = follow the category.
+    minStock: integer("min_stock"),
+    // Overrides the category's critical_stock; null = follow the category.
+    // Kept under the effective minimum by the application.
+    criticalStock: integer("critical_stock"),
     imageUrl: text("image_url"),
     // What one unit holds, from the supplier's catalog ("31.5 g"). Both or
     // neither. Informative: the till always sells whole units.
@@ -323,6 +341,8 @@ export const products = pgTable(
       "products_igv_affectation_valid",
       sql`${table.igvAffectation} in ('10', '20', '30')`,
     ),
+    check("products_min_stock_valid", sql`${table.minStock} is null or ${table.minStock} >= 0`),
+    check("products_critical_stock_valid", sql`${table.criticalStock} is null or ${table.criticalStock} >= 0`),
   ],
 );
 
@@ -877,6 +897,11 @@ export const saleItems = pgTable("sale_items", {
   discountAmount: numeric("discount_amount", { precision: 10, scale: 2 })
     .notNull()
     .default("0"),
+  // The percentage this line took and the option it came from (snapshot):
+  // the sale's, or another one the cashier picked for this product. Null /
+  // 0 without discount and on sales from before per-line percentages.
+  promoDiscountId: integer("id_promo_discount").references(() => promoDiscounts.id),
+  promoDiscountPercent: integer("promo_discount_percent").notNull().default(0),
   // Given away whole: the birthday gift (one unit), or on older sales an
   // admin-approved courtesy.
   isGift: boolean("is_courtesy").notNull().default(false),
@@ -891,10 +916,45 @@ export const locations = pgTable("locations", {
   name: text("name").notNull().unique(),
   kind: locationKindEnum("kind").notNull(),
   isActive: boolean("is_active").notNull().default(true),
+  description: text("description"),
+  address: text("address"),
+  reference: text("reference"),
+  mapsUrl: text("maps_url"),
+  latitude: numeric("latitude", { precision: 9, scale: 6 }),
+  longitude: numeric("longitude", { precision: 9, scale: 6 }),
+  // The machine as the supplier's platform knows it (for its APIs later).
+  machineCode: text("machine_code"),
+  machineModel: text("machine_model"),
+  machineChannels: integer("machine_channels"),
+  contactName: text("contact_name"),
+  contactPhone: text("contact_phone"),
+  restockHours: text("restock_hours"),
+  sortOrder: integer("sort_order").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }),
 });
+
+// Up to three photos of each point (position 0 is the cover).
+export const locationPhotos = pgTable(
+  "location_photos",
+  {
+    id: integer("id_photo").primaryKey().generatedByDefaultAsIdentity(),
+    locationId: integer("id_location")
+      .notNull()
+      .references(() => locations.id, { onDelete: "cascade" }),
+    imageKey: text("image_key").notNull(),
+    position: integer("position").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("location_photos_position_idx").on(table.locationId, table.position),
+    check("location_photos_position_check", sql`${table.position} between 0 and 2`),
+  ],
+);
 
 // Kardex: stock is never edited, every change is an append-only row. The
 // unique key makes a retried sync (same sale, same product) a no-op.
@@ -1450,3 +1510,21 @@ export const saleDocumentNotesRelations = relations(saleDocumentNotes, ({ one })
     references: [saleDocuments.id],
   }),
 }));
+
+// Telegram notices already sent, so each one goes out once per change of
+// state: "stock:<product>:<location>" (low, critical, out) or "lot:<id>"
+// (soon, expired). A key is deleted when the problem is solved, re-arming it.
+export const notificationsSent = pgTable(
+  "notifications_sent",
+  {
+    key: text("key").primaryKey(),
+    state: text("state").notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "notifications_sent_state_valid",
+      sql`${table.state} in ('low', 'critical', 'out', 'soon', 'expired')`,
+    ),
+  ],
+);

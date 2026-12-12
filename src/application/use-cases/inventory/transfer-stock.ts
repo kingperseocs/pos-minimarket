@@ -1,3 +1,4 @@
+import { isPointOfSale } from "@/domain/entities/inventory";
 import { ValidationError } from "@/domain/errors";
 import type { InventoryRepository } from "@/domain/repositories/inventory-repository";
 import type { PresentationRepository } from "@/domain/repositories/presentation-repository";
@@ -7,7 +8,8 @@ import { aggregateQuantities } from "@/domain/services/stock-count";
 import { mergeCaptureSources } from "@/domain/value-objects/capture-source";
 import { transferSchema } from "@/application/validation/receiving";
 
-// Almacén → Tienda: from then on the product shows up at the till.
+// Almacén → a point of sale: the kiosk (then it shows up at the till) or a
+// vending machine.
 export async function transferStockUseCase(
   repos: {
     receiving: ReceivingRepository;
@@ -24,7 +26,16 @@ export async function transferStockUseCase(
     repos.inventory.listStock(),
   ]);
   const warehouse = locations.find((l) => l.kind === "warehouse");
-  if (!warehouse) throw new ValidationError("No hay un Almacén configurado");
+  if (!warehouse) throw new ValidationError("Almacén-Home no está configurado");
+  // Only active locations are listed, so an inactive point isn't found.
+  const destination = data.toLocationId
+    ? locations.find((l) => l.id === data.toLocationId)
+    : locations.find((l) => l.kind === "store");
+  if (!destination || !isPointOfSale(destination.kind)) {
+    throw new ValidationError(
+      data.toLocationId ? "Elige un punto de venta activo" : "No hay un quiosco configurado",
+    );
+  }
 
   // Presentations to units (1 Display = 24), then one total per product.
   const units = data.lines.map((line) => {
@@ -63,6 +74,7 @@ export async function transferStockUseCase(
         data.lines.filter((l) => l.productId === productId).map((l) => l.captureSource),
       ),
     })),
+    toLocationId: destination.id,
     note: data.note,
     actorId,
   });

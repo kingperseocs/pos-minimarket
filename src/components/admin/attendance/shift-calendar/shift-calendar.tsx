@@ -29,6 +29,7 @@ import { toast } from "sonner";
 import { listShifts, pasteShifts, updateShift, createShift } from "@/actions/attendance";
 import { Button } from "@/components/ui/button";
 import type { WorkShift } from "@/domain/entities/attendance";
+import { formatDuration } from "@/domain/services/duration";
 import { shiftMinutes } from "@/domain/services/work-shifts";
 import { cn } from "@/lib/utils";
 import {
@@ -461,7 +462,7 @@ export function ShiftCalendar({ staff }: { staff: StaffMember[] }) {
             })}
             components={{ event: ShiftEventLabel }}
             tooltipAccessor={(event) =>
-              `${event.person?.name ?? "Personal retirado"} · ${event.shift.startTime}–${event.shift.endTime} (${Math.round(shiftMinutes(event.shift.startTime, event.shift.endTime) / 6) / 10} h)`
+              `${event.person?.name ?? "Personal retirado"} · ${event.shift.startTime}–${event.shift.endTime} (${formatDuration(shiftMinutes(event.shift.startTime, event.shift.endTime))})`
             }
           />
         </div>

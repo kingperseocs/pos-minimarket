@@ -3,7 +3,7 @@ import type { ProductCatalogEntry } from "../entities/product";
 import type { WorkerStatus } from "../entities/worker";
 import { round2 } from "../value-objects/money";
 import { isBirthdayAt } from "./birthday";
-import { discountUnitsLeft, maxSaleDiscount, promoLineDiscount } from "./sale-pricing";
+import { discountUnitsLeft, maxSaleDiscount, minUnitsForDiscount, promoLineDiscount } from "./sale-pricing";
 
 const CENT = 0.01;
 
@@ -17,6 +17,9 @@ export interface SaleAuditContext {
     lineTotal: number;
     discountAmount: number;
     isGift: boolean;
+    // Server's percent of the option the cashier picked for this product
+    // instead of the sale's (absent: the sale's percent applies).
+    promoPercent?: number | null;
   }[];
   // Current catalog entry per product id (missing = unknown product).
   catalog: Map<number, ProductCatalogEntry>;
@@ -68,14 +71,16 @@ export function evaluateSaleFlags(ctx: SaleAuditContext): AuditFlag[] {
     // others), and the sale at most its best units still left of the
     // worker's daily allowance.
     const percent = ctx.promo?.percent ?? 0;
-    const unitDiscount = (unitPrice: number) =>
-      Math.min(promoLineDiscount(unitPrice, percent), round2(unitPrice));
+    // Each line against its own percentage (the one picked for it, else the
+    // sale's).
+    const unitDiscount = (line: SaleAuditContext["lines"][number]) =>
+      Math.min(promoLineDiscount(line.unitPrice, line.promoPercent ?? percent), round2(line.unitPrice));
     const overLine =
       !ctx.policy ||
       percent <= 0 ||
       ctx.lines.some((line) => {
         if (line.isGift) return line.discountAmount > 0;
-        const max = round2(unitDiscount(line.unitPrice) * line.quantity);
+        const max = round2(unitDiscount(line) * line.quantity);
         return line.discountAmount - max >= CENT;
       });
     if (overLine) {
@@ -89,15 +94,16 @@ export function evaluateSaleFlags(ctx: SaleAuditContext): AuditFlag[] {
         ctx.lines.map((line) => ({
           quantity: line.quantity,
           isGift: line.isGift,
-          unitDiscount: unitDiscount(line.unitPrice),
+          unitDiscount: unitDiscount(line),
         })),
         unitsLeft,
       );
       const units = ctx.lines.reduce((sum, line) => sum + (line.isGift ? 0 : line.quantity), 0);
-      // Today's discounted purchase already used, fewer products than the
-      // minimum, or more discounted units than allowed.
+      // Today's discounted purchase already used, not more products than the
+      // discounted units (3 → needs 4), or more discounted units than allowed.
       if (unitsLeft === 0) flags.add("DAILY_LIMIT_EXCEEDED");
-      else if (units < ctx.policy.maxDiscountedUnitsPerDay) flags.add("DISCOUNT_BELOW_MINIMUM");
+      else if (units < minUnitsForDiscount(ctx.policy.maxDiscountedUnitsPerDay))
+        flags.add("DISCOUNT_BELOW_MINIMUM");
       else if (discount - max >= CENT) flags.add("UNITS_LIMIT_EXCEEDED");
     }
   }

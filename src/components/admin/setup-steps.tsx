@@ -26,13 +26,13 @@ export function setupSteps(progress: SetupProgress) {
       done: progress.products > 0,
     },
     {
-      title: "Ingresa la mercadería al Almacén",
+      title: "Ingresa la mercadería a Almacén-Home",
       detail: "Cantidades y fechas de vencimiento.",
       href: "/admin/inventory/ingresos/nuevo",
       done: progress.inWarehouse > 0,
     },
     {
-      title: "Traslada a la Tienda",
+      title: "Traslada a Corpac-Hco",
       detail: "Desde ese momento el producto aparece en caja.",
       href: "/admin/inventory/traslados/nuevo",
       done: progress.inStore > 0,

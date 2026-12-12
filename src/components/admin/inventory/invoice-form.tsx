@@ -186,7 +186,7 @@ export function InvoiceForm({
         description:
           result.data.gaps > 0
             ? `${result.data.gaps} ${result.data.gaps === 1 ? "diferencia" : "diferencias"} con lo que llegó: revísalas en Diferencias.`
-            : "Coincide con lo que llegó al Almacén.",
+            : "Coincide con lo que llegó a Almacén-Home.",
       });
       draft.clear();
       router.push("/admin/inventory/ingresos?pago=pendiente");

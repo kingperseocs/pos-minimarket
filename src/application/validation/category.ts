@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { CATEGORY_ICONS } from "@/domain/entities/category";
 import { idSchema } from "./id";
+import { CRITICAL_ABOVE_MIN, criticalUnderMin, optionalStockLevelSchema } from "./stock-levels";
 
-export const categorySchema = z.object({
+const categoryFields = z.object({
   name: z
     .string()
     .trim()
@@ -27,8 +28,25 @@ export const categorySchema = z.object({
     .min(1, "Avisa con al menos 1 día")
     .max(365, "Máximo 365 días")
     .default(30),
+  // Default low-stock threshold for its products (each may set its own).
+  minStock: z.coerce
+    .number("El stock mínimo debe ser un número")
+    .int("El stock mínimo debe ser un número entero")
+    .min(0, "El stock mínimo no puede ser negativo")
+    .max(9999, "Stock mínimo muy grande")
+    .default(5),
+  // Default "crítico" level of its products; blank = half the minimum.
+  criticalStock: optionalStockLevelSchema("stock crítico"),
 });
 
-export const categoryUpdateSchema = categorySchema.extend({ id: idSchema });
+const criticalIssue = { message: CRITICAL_ABOVE_MIN, path: ["criticalStock"] };
+const criticalOk = (c: { minStock: number; criticalStock: number | null }) =>
+  criticalUnderMin(c.minStock, c.criticalStock);
 
-export type CategoryInput = z.infer<typeof categorySchema>;
+export const categorySchema = categoryFields.refine(criticalOk, criticalIssue);
+
+export const categoryUpdateSchema = categoryFields
+  .extend({ id: idSchema })
+  .refine(criticalOk, criticalIssue);
+
+export type CategoryInput = z.infer<typeof categoryFields>;

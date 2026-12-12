@@ -14,8 +14,8 @@ async function NewReceiptContent() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Ingresar mercadería al Almacén"
-        description="Registra lo que llegó del proveedor. Suma al stock del Almacén y actualiza el precio de compra."
+        title="Ingresar mercadería a Almacén-Home"
+        description="Registra lo que llegó del proveedor. Suma al stock de Almacén-Home y actualiza el precio de compra."
         action={
           <Button
             variant="outline"

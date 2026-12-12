@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type {
   GoodsReceipt,
@@ -51,7 +51,7 @@ async function requireLocation(tx: Tx, kind: "warehouse" | "store") {
   const id = await findLocationId(tx, kind);
   if (!id) {
     throw new ValidationError(
-      kind === "warehouse" ? "No hay un Almacén configurado" : "No hay una Tienda configurada",
+      kind === "warehouse" ? "Almacén-Home no está configurado" : "Corpac-Hco no está configurado",
     );
   }
   return id;
@@ -495,6 +495,15 @@ export class DrizzleReceivingRepository implements ReceivingRepository {
     return row ? { ...row, total: row.total === null ? null : Number(row.total) } : null;
   }
 
+  async setInvoicePhoto(id: number, url: string) {
+    const rows = await db
+      .update(goodsReceipts)
+      .set({ invoicePhotoUrl: url })
+      .where(and(eq(goodsReceipts.id, id), eq(goodsReceipts.invoiceStatus, "pending")))
+      .returning({ id: goodsReceipts.id });
+    return rows.length > 0;
+  }
+
   async setReceiptPayment(data: ReceiptPaymentUpdate) {
     await db
       .update(goodsReceipts)
@@ -597,7 +606,19 @@ export class DrizzleReceivingRepository implements ReceivingRepository {
   async createTransfer(data: NewStockTransfer) {
     return db.transaction(async (tx) => {
       const fromId = await requireLocation(tx, "warehouse");
-      const toId = await requireLocation(tx, "store");
+      // Checked again inside the transaction: it may have been deactivated.
+      const [destination] = await tx
+        .select({ id: locations.id })
+        .from(locations)
+        .where(
+          and(
+            eq(locations.id, data.toLocationId),
+            eq(locations.isActive, true),
+            ne(locations.kind, "warehouse"),
+          ),
+        );
+      if (!destination) throw new ValidationError("Elige un punto de venta activo");
+      const toId = destination.id;
       const now = new Date();
 
       const [transfer] = await tx
@@ -699,6 +720,7 @@ export class DrizzleReceivingRepository implements ReceivingRepository {
     return rows.map(({ transfer, fromName, toName, createdByName }) => ({
       id: transfer.id,
       createdAt: transfer.createdAt,
+      toLocationId: transfer.toLocationId,
       fromName,
       toName,
       note: transfer.note,

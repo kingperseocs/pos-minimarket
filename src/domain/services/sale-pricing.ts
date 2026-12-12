@@ -5,6 +5,13 @@ export interface PricedLine {
   quantity: number;
   // One unit of this line is the worker's birthday gift.
   isGift?: boolean;
+  // Percentage the cashier picked for this product instead of the sale's
+  // (30% on the others, 20% on this one). Absent: the sale's.
+  promo?: PromoDiscountRule | null;
+  // Units of this line the cashier chose for the discount ("on the last 3,
+  // please"). When any line has a choice, only chosen units get it; when
+  // none has, the first units of the basket do.
+  discountUnits?: number;
 }
 
 export interface WorkerDiscountRule {
@@ -12,8 +19,9 @@ export interface WorkerDiscountRule {
   // Units of the purchase that get the chosen percentage, taken in basket
   // order (the first 3).
   unitsPerSale: number;
-  // Fewest units the purchase must have for any discount (3: with 1 or 2
-  // products there is none). Absent = no minimum.
+  // Fewest units the purchase must have for any discount (4: the discount
+  // goes to 3 of them only when the worker takes more than 3). Absent = no
+  // minimum.
   minUnits?: number;
   // False when the worker already used today's discounted units: the sale
   // still earns points, but charges full price.
@@ -32,6 +40,10 @@ export interface LinePricing {
   gross: number;
   // The percentage's discount per unit when it was applied to this line, else 0.
   discountUnitAmount: number;
+  // The percentage that line took (0 without discount) and the option it
+  // came from: the sale's or the one picked for this product.
+  percent: number;
+  promoId: number | null;
   discountedQuantity: number;
   discountAmount: number;
   // True when one unit of the line went as the birthday gift.
@@ -85,8 +97,8 @@ export function promoLineDiscount(gross: number, percent: number) {
 
 export type DiscountLimitReached = "daily" | null;
 
-// The worker's discount, once a day: the first purchase of the day with at
-// least N products (3) gets the percentage on N of them. Units already
+// The worker's discount, once a day: the first purchase of the day with more
+// than N products (4 or more for N = 3) gets the percentage on N of them. Units already
 // discounted today mean today's discounted purchase was used.
 export function discountUnitsLeft(perPurchase: number, usedToday: number) {
   return usedToday > 0 ? 0 : Math.max(0, perPurchase);
@@ -115,7 +127,7 @@ export function buildWorkerDiscountRule(
     rule: {
       pointsPerSol: policy.pointsPerSol,
       unitsPerSale: unitsLeft,
-      minUnits: policy.maxDiscountedUnitsPerDay,
+      minUnits: minUnitsForDiscount(policy.maxDiscountedUnitsPerDay),
       discountAllowed: limitReached === null,
       giftAllowed: giftAvailable,
       giftMaxAmount: policy.birthdayGiftMaxAmount,
@@ -124,6 +136,11 @@ export function buildWorkerDiscountRule(
     },
     limitReached,
   };
+}
+
+// "More than N": with N discounted units the purchase needs N + 1.
+export function minUnitsForDiscount(unitsPerPurchase: number) {
+  return Math.max(0, unitsPerPurchase) + 1;
 }
 
 export function lineTotal(line: { unitPrice: number; quantity: number }) {
@@ -188,6 +205,7 @@ export function priceSale(
       : null;
   const appliedPromo = wantsPromo && !belowMinimum ? promo : null;
   let unitsLeft = rule?.unitsPerSale ?? 0;
+  const manual = lines.some((line) => line.discountUnits !== undefined);
   let giftGiven = false;
   let unitsCapped = false;
 
@@ -198,11 +216,14 @@ export function priceSale(
     if (isGift) giftGiven = true;
     const giftAmount = isGift ? round2(line.unitPrice) : 0;
 
-    const perUnit = appliedPromo
-      ? Math.min(promoLineDiscount(line.unitPrice, appliedPromo.percent), round2(line.unitPrice))
+    // The product's own percentage when one was picked, else the sale's.
+    const linePromo = appliedPromo ? (line.promo && line.promo.percent > 0 ? line.promo : appliedPromo) : null;
+    const perUnit = linePromo
+      ? Math.min(promoLineDiscount(line.unitPrice, linePromo.percent), round2(line.unitPrice))
       : 0;
     const eligible = line.quantity - (isGift ? 1 : 0);
-    const discountedQuantity = perUnit > 0 ? Math.min(eligible, Math.max(0, unitsLeft)) : 0;
+    const wanted = manual ? Math.max(0, Math.trunc(line.discountUnits ?? 0)) : eligible;
+    const discountedQuantity = perUnit > 0 ? Math.min(eligible, wanted, Math.max(0, unitsLeft)) : 0;
     if (perUnit > 0 && discountedQuantity < eligible) unitsCapped = true;
     unitsLeft -= discountedQuantity;
     const discountAmount = round2(perUnit * discountedQuantity);
@@ -210,6 +231,8 @@ export function priceSale(
     return {
       gross,
       discountUnitAmount: discountedQuantity > 0 ? perUnit : 0,
+      percent: discountedQuantity > 0 && linePromo ? linePromo.percent : 0,
+      promoId: discountedQuantity > 0 && linePromo ? linePromo.id : null,
       discountedQuantity,
       discountAmount,
       isGift,

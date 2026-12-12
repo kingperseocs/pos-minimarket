@@ -1,3 +1,4 @@
+import { displayLocationName } from "@/domain/services/location-display";
 import { ArrowRightLeftIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -31,7 +32,7 @@ const newTransferButton = (
     render={<Link href="/admin/inventory/traslados/nuevo" />}
   >
     <PlusIcon data-icon="inline-start" />
-    Trasladar a Tienda
+    Trasladar a un punto
   </Button>
 );
 
@@ -41,15 +42,15 @@ async function TransfersContent() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Traslados a la Tienda"
-        description="Lo que pasó del Almacén a la Tienda y quedó listo para vender."
+        title="Traslados a los puntos de venta"
+        description="Lo que salió de Almacén-Home hacia el quiosco o las máquinas expendedoras."
         action={newTransferButton}
       />
       {transfers.length === 0 ? (
         <EmptyState
           icon={ArrowRightLeftIcon}
           title="Aún no hay traslados"
-          description="Cuando lleves mercadería del Almacén a la Tienda, quedará registrado aquí."
+          description="Cuando lleves mercadería de Almacén-Home a un punto de venta, quedará registrado aquí."
           action={newTransferButton}
         />
       ) : (
@@ -61,7 +62,7 @@ async function TransfersContent() {
                 {dateTimeFormat.format(transfer.createdAt)}
               </TableCell>
               <TableCell className="text-sm">
-                {transfer.fromName} → {transfer.toName}
+                {displayLocationName(transfer.fromName)} → {displayLocationName(transfer.toName)}
               </TableCell>
               <TableCell className="max-w-96 text-sm">
                 <ul className="flex flex-col gap-0.5">

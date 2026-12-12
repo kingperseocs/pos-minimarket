@@ -7,6 +7,8 @@ import {
   PackageIcon,
   PercentIcon,
   ReceiptTextIcon,
+  MapPinIcon,
+  SendIcon,
   ShieldCheckIcon,
   StoreIcon,
   TagsIcon,
@@ -48,6 +50,8 @@ const NAV_ITEMS = [
     icon: IdCardIcon,
   },
   { href: "/admin/asistencia", label: "Asistencia", icon: CalendarClockIcon },
+  { href: "/admin/ubicaciones", label: "Ubicaciones", icon: MapPinIcon },
+  { href: "/admin/notificaciones", label: "Notificaciones", icon: SendIcon },
   { href: "/admin/audit", label: "Auditoría", icon: ShieldCheckIcon },
 ];
 

@@ -62,7 +62,7 @@ async function CategoriesContent({ filters }: { filters: Filters }) {
       {categories.length === 0 ? (
         <EmptyState
           icon={SproutIcon}
-          title="Tu tienda está lista para empezar"
+          title="Corpac-Hco está lista para empezar"
           description="Crea tu primera categoría, por ejemplo Bebidas o Snacks. Después podrás asignarle proveedores y registrar sus productos."
           action={
             <CategoryForm

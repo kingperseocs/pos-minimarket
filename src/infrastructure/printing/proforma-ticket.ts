@@ -45,7 +45,10 @@ export function renderProformaTicket(t: ProformaTicket): string {
   return `<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><title>${html(t.number)}</title>
 <style>
-@page { size: 80mm auto; margin: 0; }
+/* Chrome ignores "80mm auto" and falls back to A4: the script below sets
+   the real height; this is the fallback if it does not run. */
+@page { size: 80mm 200mm; margin: 0; }
+html, body { height: auto; }
 * { box-sizing: border-box; }
 body { margin: 0; padding: 4mm; width: 80mm; font: 11px/1.35 "Courier New", monospace; color: #000; }
 h1 { margin: 0; font-size: 15px; letter-spacing: 2px; text-align: center; }
@@ -55,7 +58,17 @@ hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
 table { width: 100%; border-collapse: collapse; } td { padding: 2px 0; }
 .total td { font-size: 14px; font-weight: bold; }
 .note { font-size: 10px; text-align: center; margin-top: 6px; }
-</style></head><body>
+</style>
+<script>
+// The page is exactly as long as the ticket, so the print preview (and the
+// PDF) shows the 80 mm strip instead of a sheet with the ticket in a corner.
+addEventListener("DOMContentLoaded", function () {
+  var mm = Math.ceil(document.body.scrollHeight * 25.4 / 96) + 2;
+  var style = document.createElement("style");
+  style.textContent = "@page { size: 80mm " + mm + "mm; margin: 0; }";
+  document.head.appendChild(style);
+});
+</script></head><body>
 <h1>${html(t.business.name)}</h1>
 <p class="c">RUC ${html(t.business.ruc)}</p>
 <p class="c"><b>PROFORMA ${html(t.number)}</b></p>

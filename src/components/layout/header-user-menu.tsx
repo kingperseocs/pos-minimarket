@@ -3,6 +3,8 @@ import { Separator } from "@/components/ui/separator";
 import { initials } from "@/lib/initials";
 import { FireModeToggle } from "./fire-mode-toggle";
 import { LogoutButton } from "./logout-button";
+import { Suspense } from "react";
+import { LowStockBell } from "./low-stock-bell";
 import { NotificationsBell } from "./notifications-bell";
 
 // Top-right of the admin header: the notifications bell, then who is logged
@@ -11,7 +13,9 @@ import { NotificationsBell } from "./notifications-bell";
 export function HeaderUserMenu({ userName }: { userName: string }) {
   return (
     <div className="flex shrink-0 items-center gap-2.5">
-      <NotificationsBell />
+      <Suspense fallback={<NotificationsBell />}>
+        <LowStockBell />
+      </Suspense>
       <Separator orientation="vertical" className="data-[orientation=vertical]:h-6" />
       <Avatar size="sm" className="ring-2 ring-primary/15">
         <AvatarFallback className="bg-primary text-xs font-semibold text-primary-foreground">

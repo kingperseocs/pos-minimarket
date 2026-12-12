@@ -15,6 +15,10 @@ export const saleItemSchema = z.object({
   discountAmount: z.number().nonnegative().default(0),
   isGift: z.boolean().optional(),
   isCourtesy: z.boolean().optional(),
+  // Option the cashier picked for this product instead of the sale's
+  // percentage (its id only: the percent is the server's). Absent on sales
+  // queued before per-line percentages, or when the line uses the sale's.
+  promoDiscountId: idSchema.optional(),
   // Reader or by hand; absent on sales queued before the reader.
   captureSource: z.enum(CAPTURE_SOURCES).nullable().default(null),
 });

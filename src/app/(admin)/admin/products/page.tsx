@@ -32,6 +32,7 @@ import {
   presentationRepository,
   productRepository,
 } from "@/infrastructure/repositories";
+import { stockState, worstState } from "@/domain/services/stock-alert";
 
 async function ProductsContent({ filters }: { filters: Filters }) {
   const [products, categories, inventory, presentations] = await Promise.all([
@@ -44,6 +45,19 @@ async function ProductsContent({ filters }: { filters: Filters }) {
   const stockById = new Map(
     inventory.stock.map((s) => [s.productId, s.trackStock ? s.total : null]),
   );
+  // The worst of the Tienda and the Almacén against the product's levels.
+  const storeId = inventory.locations.find((l) => l.kind === "store")?.id;
+  const warehouseId = inventory.locations.find((l) => l.kind === "warehouse")?.id;
+  const stockStateById = new Map(
+    inventory.stock.map((s) => [
+      s.productId,
+      worstState(
+        ...[storeId, warehouseId]
+          .filter((id): id is number => id !== undefined)
+          .map((id) => stockState(s.byLocation[id] ?? 0, s.minStock, s.criticalStock)),
+      ),
+    ]),
+  );
 
   const options: CategoryOption[] = categories.map((c) => ({
     id: c.id,
@@ -52,6 +66,8 @@ async function ProductsContent({ filters }: { filters: Filters }) {
     icon: c.icon,
     isActive: c.isActive,
     tracksExpiry: c.tracksExpiry,
+    minStock: c.minStock,
+    criticalStock: c.criticalStock,
   }));
   const { visible, filtering, categoryId } = filterProducts(products, options, presentations, filters);
   const selected = options.find((c) => c.id === categoryId) ?? null;
@@ -59,7 +75,7 @@ async function ProductsContent({ filters }: { filters: Filters }) {
   if (categories.length === 0) {
     return (
       <div className="flex flex-col gap-6">
-        <PageHeader title="Productos" description="Catálogo de tu tienda." />
+        <PageHeader title="Productos" description="Catálogo de Corpac-Hco." />
         <EmptyState
           icon={TagsIcon}
           title="Primero crea una categoría"
@@ -105,7 +121,7 @@ async function ProductsContent({ filters }: { filters: Filters }) {
         <EmptyState
           icon={PackageOpenIcon}
           title="Aún no hay productos"
-          description="Registra el primero con su precio de compra y de venta. Aparecerá en caja cuando tenga stock en la Tienda."
+          description="Registra el primero con su precio de compra y de venta. Aparecerá en caja cuando tenga stock en Corpac-Hco."
           action={
             <ProductForm
               categories={options}
@@ -156,7 +172,10 @@ async function ProductsContent({ filters }: { filters: Filters }) {
             priceSale: p.priceSale.toString(),
             priceCost: p.priceCost === null ? null : p.priceCost.toString(),
             tracksExpiry: p.tracksExpiryOverride,
+            minStock: p.minStockOverride,
+            criticalStock: p.criticalStockOverride,
             stock: stockById.get(p.id) ?? null,
+            stockState: stockStateById.get(p.id) ?? "ok",
             presentations: presentations.filter((x) => x.productId === p.id),
             imageUrl: p.imageUrl,
             netContent: p.netContent === null ? null : String(p.netContent),

@@ -16,7 +16,7 @@ export const AREAS: {
 }[] = [
   { permission: "manage", href: "/admin", label: "Panel", icon: LayoutDashboardIcon },
   { permission: "sell", href: "/pos", label: "Caja", icon: ShoppingCartIcon },
-  { permission: "stock", href: "/almacen", label: "Almacén", icon: WarehouseIcon },
+  { permission: "stock", href: "/almacen", label: "Almacén-Home", icon: WarehouseIcon },
 ];
 
 // Jump to the other areas this role may enter (the admin sees all of them;

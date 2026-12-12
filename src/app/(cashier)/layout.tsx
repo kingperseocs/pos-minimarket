@@ -34,8 +34,10 @@ export default async function CashierLayout({
       role={user.role}
       initial={attendance}
     >
-      <div className="flex min-h-screen flex-col">
-        <header className="flex items-center justify-between gap-2 border-b px-4 py-3">
+      {/* Exactly the screen's height: the till fills what the header and
+          footer leave (whatever their size), other pages scroll inside. */}
+      <div className="flex h-dvh flex-col">
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3">
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex items-center gap-2 font-heading font-semibold">
               <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
@@ -63,7 +65,7 @@ export default async function CashierLayout({
           </div>
         </header>
         {/* Cashiers see the till only after "Marcar entrada". */}
-        <main className="flex-1">
+        <main className="min-h-0 flex-1 overflow-y-auto">
           <AttendanceGate>{children}</AttendanceGate>
         </main>
         <AppFooter />

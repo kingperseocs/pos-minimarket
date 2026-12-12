@@ -14,6 +14,7 @@ import {
   type DialogHandle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { effectiveCriticalStock, effectiveMinStock } from "@/domain/services/stock-alert";
 import {
   FORM_DIALOG_CONTENT,
   FormDialogFooter,
@@ -35,6 +36,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { CategoryGlyph } from "@/components/pos/category-glyph";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { ProductImageField } from "./product-image-field";
 import {
   EMPTY_PACKAGING,
@@ -58,6 +60,10 @@ type Product = {
   priceCost: string | null;
   // Expiry control set on the product; null = follow the category.
   tracksExpiry: boolean | null;
+  // Low-stock threshold set on the product; null = the category's.
+  minStock?: number | null;
+  // "Crítico" level set on the product; null = the category's.
+  criticalStock?: number | null;
   imageUrl: string | null;
   netContent?: string | null;
   netContentUnit?: NetUnit | null;
@@ -75,6 +81,10 @@ export type CategoryOption = {
   icon: string | null;
   isActive: boolean;
   tracksExpiry: boolean;
+  // Default low-stock threshold of its products.
+  minStock: number;
+  // Default critical level; null = half the minimum.
+  criticalStock?: number | null;
 };
 
 const EXPIRY_CHOICES = { inherit: null, yes: true, no: false } as const;
@@ -126,12 +136,13 @@ export function ProductForm({
     options[0]?.id ??
     null;
   const [categoryId, setCategoryId] = useState<number | null>(initialCategoryId);
-  const [error, setError] = useState<string | null>(null);
   const [priceSale, setPriceSale] = useState(product?.priceSale ?? "");
   const [priceCost, setPriceCost] = useState(product?.priceCost ?? "");
   const [expiry, setExpiry] = useState<ExpiryChoice>(
     toExpiryChoice(product?.tracksExpiry),
   );
+  const [minStock, setMinStock] = useState(product?.minStock?.toString() ?? "");
+  const [criticalStock, setCriticalStock] = useState(product?.criticalStock?.toString() ?? "");
   const [imageUrl, setImageUrl] = useState(savedImageUrl);
   const [igvAffectation, setIgvAffectation] = useState<IgvAffectation>(product?.igvAffectation ?? "10");
   const [uploading, setUploading] = useState(false);
@@ -155,6 +166,8 @@ export function ProductForm({
     priceSale: product?.priceSale ?? "",
     priceCost: product?.priceCost ?? "",
     expiry: toExpiryChoice(product?.tracksExpiry),
+    minStock: product?.minStock?.toString() ?? "",
+    criticalStock: product?.criticalStock?.toString() ?? "",
     imageUrl: savedImageUrl,
   };
   type FormState = typeof savedForm;
@@ -167,6 +180,8 @@ export function ProductForm({
     priceSale,
     priceCost,
     expiry,
+    minStock,
+    criticalStock,
     imageUrl,
   };
   // Unsaved changes — including a photo already uploaded — survive closing
@@ -198,6 +213,8 @@ export function ProductForm({
     setPriceSale(merged.priceSale);
     setPriceCost(merged.priceCost);
     setExpiry(merged.expiry);
+    setMinStock(merged.minStock ?? "");
+    setCriticalStock(merged.criticalStock ?? "");
     setImageUrl(merged.imageUrl);
   }
 
@@ -218,7 +235,6 @@ export function ProductForm({
     if (next) {
       // What was left unsaved last time (photo included), else what is saved.
       applyForm(draft.restore() ?? savedForm);
-      setError(null);
     }
     setOpen(next);
   }
@@ -230,7 +246,6 @@ export function ProductForm({
     const before = { ...form, imageUrl: savedImageUrl };
     applyForm(savedForm);
     draft.clear();
-    setError(null);
     toastCleared(
       () => applyForm(before),
       product ? "Cambios deshechos" : "Campos limpiados",
@@ -239,8 +254,6 @@ export function ProductForm({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-
-    setError(null);
 
     startTransition(async () => {
       const input = {
@@ -251,6 +264,8 @@ export function ProductForm({
         priceSale,
         priceCost,
         tracksExpiry: EXPIRY_CHOICES[expiry],
+        minStock,
+        criticalStock,
         imageUrl,
         netContent: packaging.netContent,
         netContentUnit: packaging.netUnit,
@@ -264,8 +279,10 @@ export function ProductForm({
           : await createProduct(input);
 
         if (!result.ok) {
-          // Business-rule message from the server (e.g. inactive category).
-          setError(result.error);
+          // Business-rule message from the server (e.g. inactive category, a
+          // barcode too short): a toast, so it's seen wherever the form is
+          // scrolled.
+          toast.error(result.error, { id: "product-form-error" });
           return;
         }
         toast.success(product ? "Producto actualizado" : "Producto creado");
@@ -365,30 +382,27 @@ export function ProductForm({
                           antes de agregar productos.
                         </p>
                       ) : (
-                        <Select
-                          value={categoryId}
-                          // Lets the trigger show the name instead of the raw id.
-                          // Just the subcategory's name; the list shows where it belongs.
-                          items={options.map((c) => ({ value: c.id, label: c.name }))}
-                          onValueChange={(value) => value && setCategoryId(value as number)}
-                        >
-                          <SelectTrigger id="category" className="h-10 w-full">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {groupCategories(options).map(({ category: c, depth }) => (
-                              <SelectItem
-                                key={c.id}
-                                value={c.id}
-                                className={depth === 1 ? "pl-8" : undefined}
-                              >
-                                <CategoryGlyph icon={c.icon} />
-                                {c.name}
-                                {!c.isActive && " (inactiva)"}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                        <SearchableSelect
+                          id="category"
+                          value={categoryId === null ? null : String(categoryId)}
+                          onValueChange={(value) => value && setCategoryId(Number(value))}
+                          placeholder="Elige la categoría"
+                          searchPlaceholder="Buscar categoría…"
+                          emptyText="Ninguna categoría coincide"
+                          triggerClassName="h-10"
+                          // Subcategories indented under their main one, which
+                          // is also searchable ("galletas" finds its subcategories).
+                          options={groupCategories(options).map(({ category: c, depth }) => ({
+                            value: String(c.id),
+                            label: `${c.name}${c.isActive ? "" : " (inactiva)"}`,
+                            hint:
+                              depth === 1
+                                ? `en ${options.find((p) => p.id === c.parentId)?.name ?? ""}`
+                                : undefined,
+                            indent: depth === 1,
+                            icon: <CategoryGlyph icon={c.icon} />,
+                          }))}
+                        />
                       )}
                     </div>
                   </div>
@@ -500,6 +514,13 @@ export function ProductForm({
                       ))}
                     </ToggleGroup>
                   </div>
+                  <StockLevelsFields
+                    category={categories.find((c) => c.id === categoryId) ?? null}
+                    minStock={minStock}
+                    criticalStock={criticalStock}
+                    onMinStockChange={setMinStock}
+                    onCriticalStockChange={setCriticalStock}
+                  />
                 </FormSection>
               </div>
 
@@ -517,11 +538,6 @@ export function ProductForm({
                 </FormSection>
               </div>
             </div>
-            {error && (
-              <p role="alert" className="text-sm text-destructive">
-                {error}
-              </p>
-            )}
           </div>
           <FormDialogFooter
             onClear={handleClear}
@@ -545,5 +561,82 @@ export function ProductForm({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// "Stock mínimo" (yellow) and "Stock crítico" (orange), side by side. Blank
+// follows the category; the placeholders say what that means for this one.
+function StockLevelsFields({
+  category,
+  minStock,
+  criticalStock,
+  onMinStockChange,
+  onCriticalStockChange,
+}: {
+  category: CategoryOption | null;
+  minStock: string;
+  criticalStock: string;
+  onMinStockChange: (value: string) => void;
+  onCriticalStockChange: (value: string) => void;
+}) {
+  const ownMin = minStock.trim() === "" ? null : Number(minStock);
+  const min = category ? effectiveMinStock(ownMin, category.minStock) : ownMin;
+  const ownCritical = criticalStock.trim() === "" ? null : Number(criticalStock);
+  const inheritedCritical =
+    category && min !== null ? effectiveCriticalStock(null, category.criticalStock, min) : null;
+  const criticalTooHigh = ownCritical !== null && min !== null && ownCritical >= min && min > 0;
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="product-min-stock" optional>
+            Stock mínimo
+          </Label>
+          <Input
+            id="product-min-stock"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={9999}
+            step={1}
+            value={minStock}
+            onChange={(e) => onMinStockChange(e.target.value)}
+            placeholder={category ? `Categoría: ${category.minStock}` : "Como la categoría"}
+          />
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="product-critical-stock" optional>
+            Stock crítico
+          </Label>
+          <Input
+            id="product-critical-stock"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={9999}
+            step={1}
+            value={criticalStock}
+            onChange={(e) => onCriticalStockChange(e.target.value)}
+            aria-invalid={criticalTooHigh || undefined}
+            placeholder={
+              inheritedCritical === null
+                ? "Como la categoría"
+                : category?.criticalStock == null
+                  ? `Auto: ${inheritedCritical}`
+                  : `Categoría: ${inheritedCritical}`
+            }
+          />
+        </div>
+      </div>
+      {criticalTooHigh ? (
+        <p className="text-xs text-destructive">El stock crítico debe ser menor al mínimo ({min}).</p>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          Con el mínimo o menos se pinta amarillo; con el crítico o menos, naranja; sin unidades, rojo
+          (Corpac-Hco y Almacén-Home por separado). Vacío = el de la categoría.
+        </p>
+      )}
+    </div>
   );
 }

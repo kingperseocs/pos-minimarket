@@ -1,3 +1,5 @@
+import { formatDuration } from "./services/duration";
+
 export class UnauthorizedError extends Error {
   constructor(message = "Unauthorized") {
     super(message);
@@ -68,7 +70,7 @@ export class InvalidWorkerCredentialsError extends Error {
 export class TooManyAttemptsError extends Error {
   constructor(
     public readonly minutes: number,
-    message = `Demasiados intentos. Espera ${minutes} minutos.`,
+    message = `Demasiados intentos. Espera ${formatDuration(minutes)}.`,
   ) {
     super(message);
     this.name = "TooManyAttemptsError";

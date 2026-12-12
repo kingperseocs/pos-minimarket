@@ -13,6 +13,8 @@ import { cn } from "@/lib/utils";
 export type DataTableColumn = {
   label: string;
   className?: string;
+  // Small help next to the label, e.g. an (i) popover.
+  hint?: React.ReactNode;
 };
 
 // Every admin table starts with the record's numeric id (id_<entity>).
@@ -64,7 +66,14 @@ export function DataTable({
                   column.className,
                 )}
               >
-                {column.label}
+                {column.hint ? (
+                  <span className="inline-flex items-center gap-0.5 normal-case">
+                    <span className="uppercase">{column.label}</span>
+                    {column.hint}
+                  </span>
+                ) : (
+                  column.label
+                )}
               </TableHead>
             ))}
           </TableRow>

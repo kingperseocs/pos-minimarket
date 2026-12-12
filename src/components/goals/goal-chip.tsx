@@ -44,7 +44,7 @@ export function GoalChip({
         </PopoverTrigger>
         <PopoverContent align={align} className="w-80 max-w-[calc(100vw-2rem)] gap-3 p-4">
           <p className="text-sm font-semibold">
-            Meta de la tienda · <span className="capitalize">{month}</span>
+            Meta de Corpac-Hco · <span className="capitalize">{month}</span>
           </p>
           <GoalProgressBar percent={goal.percent} mood={goal.mood} size="md" />
           <p className="text-sm text-muted-foreground">{GOAL_MOOD_MESSAGES[goal.mood]}</p>

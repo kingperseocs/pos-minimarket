@@ -1,3 +1,4 @@
+import { displayLocationName } from "@/domain/services/location-display";
 import { ArrowLeftIcon, ClipboardListIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -61,7 +62,7 @@ async function KardexContent({ productId }: { productId: number }) {
               productId={stock.productId}
               productName={stock.productName}
               byLocation={stock.byLocation}
-              locations={locations.map((l) => ({ id: l.id, name: l.name }))}
+              locations={locations.map((l) => ({ id: l.id, name: displayLocationName(l.name) }))}
               tracksExpiry={stock.tracksExpiry}
               lots={stock.lots}
               trigger={
@@ -80,7 +81,7 @@ async function KardexContent({ productId }: { productId: number }) {
           <Card key={l.id} size="sm">
             <CardHeader>
               <CardTitle className="text-sm font-medium text-muted-foreground">
-                {l.name}
+                {displayLocationName(l.name)}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -123,7 +124,7 @@ async function KardexContent({ productId }: { productId: number }) {
               <TableCell>
                 <Badge variant="outline">{STOCK_MOVEMENT_LABELS[m.type]}</Badge>
               </TableCell>
-              <TableCell>{m.locationName}</TableCell>
+              <TableCell>{displayLocationName(m.locationName)}</TableCell>
               <TableCell
                 className={cn(
                   "text-right font-medium tabular-nums",

@@ -1,5 +1,6 @@
 "use client";
 
+import { displayLocationName } from "@/domain/services/location-display";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { countStock } from "@/actions/inventory";
@@ -23,7 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { StockLot } from "@/domain/entities/inventory";
+import type { LocationKind, StockLot } from "@/domain/entities/inventory";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { cn } from "@/lib/utils";
 import { DraftControls, toastCleared } from "../form-dialog";
@@ -34,7 +35,7 @@ import {
   newLotLine,
 } from "./lot-lines-field";
 
-export type LocationOption = { id: number; name: string };
+export type LocationOption = { id: number; name: string; kind?: LocationKind };
 
 export function StockCountDialog({
   productId,
@@ -173,7 +174,7 @@ export function StockCountDialog({
                 setLocationId(v as number);
                 setLotLines(linesFor(v as number));
               }}
-              items={locations.map((l) => ({ value: l.id, label: l.name }))}
+              items={locations.map((l) => ({ value: l.id, label: displayLocationName(l.name) }))}
             >
               <SelectTrigger id="location" className="w-full">
                 <SelectValue />
@@ -181,7 +182,7 @@ export function StockCountDialog({
               <SelectContent>
                 {locations.map((l) => (
                   <SelectItem key={l.id} value={l.id}>
-                    {l.name}
+                    {displayLocationName(l.name)}
                   </SelectItem>
                 ))}
               </SelectContent>

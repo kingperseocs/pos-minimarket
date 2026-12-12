@@ -6,6 +6,7 @@ import { seriesFor } from "@/domain/services/e-invoice";
 import type { SaleRepository } from "@/domain/repositories/sale-repository";
 import { db } from "@/infrastructure/db/client";
 import {
+  auditEvents,
   eInvoicingSettings,
   loyaltyLedger,
   products,
@@ -64,6 +65,8 @@ function toSale(row: SaleRow): Sale {
       discountAmount: Number(item.discountAmount),
       isGift: item.isGift,
       captureSource: item.captureSource,
+      promoDiscountId: item.promoDiscountId,
+      promoDiscountPercent: item.promoDiscountPercent,
       unitCost: item.unitCost === null ? null : Number(item.unitCost),
     })),
   };
@@ -141,8 +144,38 @@ export class DrizzleSaleRepository implements SaleRepository {
           isGift: item.isGift ?? false,
           unitCost: catalog.get(item.productId)?.priceCost ?? null,
           captureSource: item.captureSource ?? null,
+          promoDiscountId: item.promoDiscountId ?? null,
+          promoDiscountPercent: item.promoDiscountPercent ?? 0,
         })),
       );
+
+      // A product charged with another percentage than the sale's: who
+      // changed it (the cashier), on which product, from what to what.
+      const changed = record.items.filter(
+        (item) =>
+          (item.discountAmount ?? 0) > 0 &&
+          item.promoDiscountId != null &&
+          item.promoDiscountId !== record.promoDiscountId,
+      );
+      if (changed.length > 0) {
+        await tx.insert(auditEvents).values(
+          changed.map((item) => ({
+            type: "worker_discount_line_changed",
+            actorId: record.cashierId,
+            workerId: record.workerId,
+            saleUuid: record.uuid,
+            payload: {
+              saleId,
+              productId: item.productId,
+              productName: item.productName,
+              fromPercent: record.promoDiscountPercent,
+              toPercent: item.promoDiscountPercent ?? 0,
+              discountAmount: item.discountAmount ?? 0,
+            },
+            occurredAt: new Date(record.clientCreatedAt),
+          })),
+        );
+      }
 
       await moveStockForSale(tx, record, saleId, catalog);
 

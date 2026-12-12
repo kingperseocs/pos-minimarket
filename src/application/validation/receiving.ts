@@ -93,7 +93,7 @@ const discountPercent = z.preprocess(
     .max(MAX_RECEIPT_DISCOUNT_PERCENT, `El descuento máximo es ${MAX_RECEIPT_DISCOUNT_PERCENT}%`),
 );
 
-const NO_PRICES = "El almacén registra cantidades, no precios";
+const NO_PRICES = "Almacén-Home registra cantidades, no precios";
 
 // Step 1, by the Almacén: what arrived, counted. No money on purpose: the
 // one who counts doesn't type what the invoice charges (strict: a price sent
@@ -167,6 +167,8 @@ export const invoiceSchema = z.object({
 });
 
 export const transferSchema = z.object({
+  // Point of sale it goes to; old clients send none and mean the kiosk.
+  toLocationId: z.preprocess(blankToNull, idSchema.nullable()).optional(),
   note: z.preprocess(blankToNull, z.string().trim().max(200).nullable()),
   lines: z
     .array(

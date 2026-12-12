@@ -23,8 +23,8 @@ const gift = (overrides: Partial<Line> = {}) =>
 
 function context(overrides: Partial<SaleAuditContext> = {}): SaleAuditContext {
   return {
-    // The minimum for a discount: 3 products, all discounted.
-    lines: [line({ quantity: 3, lineTotal: 15, discountAmount: 3 })],
+    // The minimum for a discount: 4 products, 3 of them discounted.
+    lines: [line({ quantity: 4, lineTotal: 20, discountAmount: 3 })],
     catalog: new Map([
       [PRODUCT, { price: 5 }],
       [OTHER, { price: 12 }],
@@ -98,7 +98,7 @@ describe("evaluateSaleFlags", () => {
     // 20% of S/ 12 is S/ 2.40.
     const flags = evaluateSaleFlags(
       context({
-        lines: [line({ productId: OTHER, unitPrice: 12, quantity: 3, lineTotal: 36, discountAmount: 7.2 })],
+        lines: [line({ productId: OTHER, unitPrice: 12, quantity: 4, lineTotal: 48, discountAmount: 7.2 })],
         chargedDiscount: 7.2,
       }),
     );
@@ -144,27 +144,55 @@ describe("evaluateSaleFlags", () => {
     assert.deepEqual(flags, ["DAILY_LIMIT_EXCEEDED"]);
   });
 
-  it("flags a discount on fewer than 3 products", () => {
+  it("flags a discount on 3 products (it needs more than 3)", () => {
     const flags = evaluateSaleFlags(
       context({
-        lines: [line({ quantity: 2, lineTotal: 10, discountAmount: 2 })],
-        chargedDiscount: 2,
+        lines: [line({ quantity: 3, lineTotal: 15, discountAmount: 3 })],
+        chargedDiscount: 3,
       }),
     );
     assert.deepEqual(flags, ["DISCOUNT_BELOW_MINIMUM"]);
   });
 
-  it("counts different products toward the 3 (2 + 1)", () => {
+  it("counts different products toward the minimum (2 + 1 + 1)", () => {
     const flags = evaluateSaleFlags(
       context({
         lines: [
           line({ quantity: 2, lineTotal: 10, discountAmount: 2 }),
           line({ productId: OTHER, unitPrice: 12, lineTotal: 12, discountAmount: 2.4 }),
+          line({ discountAmount: 0 }),
         ],
         chargedDiscount: 4.4,
       }),
     );
     assert.deepEqual(flags, []);
+  });
+
+  it("accepts a product with its own lower percentage (20% on one, 30% on the rest)", () => {
+    // 30% of S/ 10 = 3 (× 2) and 20% of S/ 10 = 2.
+    const ten = (discountAmount: number, promoPercent?: number) =>
+      line({ productId: OTHER, unitPrice: 10, lineTotal: 10, discountAmount, promoPercent });
+    const catalog = new Map([[OTHER, { price: 10 }]]);
+    const flags = evaluateSaleFlags(
+      context({
+        lines: [ten(3), ten(2, 20), ten(3), ten(0)],
+        catalog,
+        chargedDiscount: 8,
+        promo: { percent: 30 },
+      }),
+    );
+    assert.deepEqual(flags, []);
+  });
+
+  it("flags a line charged more than its own percentage", () => {
+    const flags = evaluateSaleFlags(
+      context({
+        lines: [line({ quantity: 4, lineTotal: 20, discountAmount: 4.5, promoPercent: 20 })],
+        chargedDiscount: 4.5,
+        promo: { percent: 30 },
+      }),
+    );
+    assert.deepEqual(flags, ["DISCOUNT_MISMATCH"]);
   });
 
   it("flags a second discounted purchase the same day", () => {

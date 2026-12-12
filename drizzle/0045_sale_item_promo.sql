@@ -1,0 +1,3 @@
+ALTER TABLE "sale_items" ADD COLUMN "id_promo_discount" integer;--> statement-breakpoint
+ALTER TABLE "sale_items" ADD COLUMN "promo_discount_percent" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "sale_items" ADD CONSTRAINT "sale_items_id_promo_discount_promo_discounts_id_promo_discount_fk" FOREIGN KEY ("id_promo_discount") REFERENCES "public"."promo_discounts"("id_promo_discount") ON DELETE no action ON UPDATE no action;

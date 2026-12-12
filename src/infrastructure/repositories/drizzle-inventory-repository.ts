@@ -26,6 +26,7 @@ import {
   stockTransfers,
   users,
 } from "@/infrastructure/db/schema";
+import { effectiveCriticalStock, effectiveMinStock } from "@/domain/services/stock-alert";
 import { recordMovement } from "./stock-ledger";
 
 // The product's own setting, or else its category's (see tracksExpiry()).
@@ -41,6 +42,11 @@ function selectStock() {
       trackStock: products.trackStock,
       tracksExpiry: effectiveTracksExpiry,
       expiryWarningDays: categories.expiryWarningDays,
+      categoryId: products.categoryId,
+      minStockOverride: products.minStock,
+      criticalStockOverride: products.criticalStock,
+      categoryMinStock: categories.minStock,
+      categoryCriticalStock: categories.criticalStock,
       locationId: stockLevels.locationId,
       quantity: stockLevels.quantity,
     })
@@ -77,6 +83,7 @@ async function groupStock(rows: StockRow[]): Promise<ProductStock[]> {
   for (const row of rows) {
     let stock = byProduct.get(row.productId);
     if (!stock) {
+      const minStock = effectiveMinStock(row.minStockOverride, row.categoryMinStock);
       stock = {
         productId: row.productId,
         productName: row.productName,
@@ -87,6 +94,13 @@ async function groupStock(rows: StockRow[]): Promise<ProductStock[]> {
         total: 0,
         tracksExpiry: row.tracksExpiry,
         expiryWarningDays: row.expiryWarningDays,
+        categoryId: row.categoryId,
+        minStock,
+        criticalStock: effectiveCriticalStock(row.criticalStockOverride, row.categoryCriticalStock, minStock),
+        minStockOverride: row.minStockOverride,
+        criticalStockOverride: row.criticalStockOverride,
+        categoryMinStock: row.categoryMinStock,
+        categoryCriticalStock: row.categoryCriticalStock,
         lots: [],
       };
       byProduct.set(row.productId, stock);

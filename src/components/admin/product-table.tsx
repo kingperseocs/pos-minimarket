@@ -18,6 +18,8 @@ import { ProductImagePlaceholder } from "@/components/pos/product-image-placehol
 import type { Presentation } from "@/domain/entities/presentation";
 import { productMargin } from "@/domain/services/product-margin";
 import { formatSoles } from "@/lib/money";
+import { STOCK_TONE, StockBadge } from "@/components/stock-state";
+import { STOCK_STATE_LABELS, type StockState } from "@/domain/services/stock-alert";
 import { cn } from "@/lib/utils";
 import { DataTable, ID_COLUMN, IdCell } from "./data-table";
 import { DataTablePagination } from "./data-table-pagination";
@@ -26,6 +28,7 @@ import { type CategoryOption, ProductForm } from "./product-form";
 import { RowActions } from "./row-actions";
 import { StatusBadge } from "./status-badge";
 import { formatNetContent, type NetUnit } from "@/domain/services/packaging";
+import { StockLegend } from "@/components/stock-legend";
 
 type Product = {
   id: number;
@@ -40,6 +43,8 @@ type Product = {
   tracksExpiry: boolean | null;
   // Units across all locations; null = stock not tracked yet (no count).
   stock: number | null;
+  // Worst of the Tienda and the Almacén against the minimum.
+  stockState?: StockState;
   presentations: Presentation[];
   imageUrl: string | null;
   netContent: string | null;
@@ -62,7 +67,7 @@ const COLUMNS = [
   { label: "P. compra", className: "text-right" },
   { label: "P. venta", className: "text-right" },
   { label: "Utilidad", className: "text-right" },
-  { label: "Stock", className: "text-right" },
+  { label: "Stock", className: "text-right", hint: <StockLegend showLevelsLink /> },
   { label: "Estado" },
   { label: "Acciones", className: "text-right" },
 ];
@@ -195,14 +200,24 @@ function ProductRow({
         {product.stock === null ? (
           <span className="text-xs text-muted-foreground">Sin conteo</span>
         ) : (
-          <span
-            className={cn(
-              "font-medium",
-              product.stock <= 0 && "text-destructive",
+          <div className="flex flex-col items-end gap-1">
+            <span
+              className={cn(
+                "font-medium",
+                product.stock <= 0 && "text-destructive",
+                product.stockState && STOCK_TONE[product.stockState].text,
+              )}
+            >
+              {product.stock}
+            </span>
+            {product.stockState && (
+              <StockBadge
+                state={product.stockState}
+                units={0}
+                label={STOCK_STATE_LABELS[product.stockState]}
+              />
             )}
-          >
-            {product.stock}
-          </span>
+          </div>
         )}
       </TableCell>
       <TableCell>

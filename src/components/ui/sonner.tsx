@@ -11,10 +11,11 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
-      // Top centre, where the cashier is already looking; rich colours so a
-      // warning or an error reads at a glance instead of a pale grey box.
-      position="top-center"
-      richColors
+      // Bottom right of the screen. On phones it sits above the till's
+      // floating cart button. Soft pastel backgrounds per kind (green, red,
+      // amber, blue) with dark text, so it reads at a glance without shouting.
+      position="bottom-right"
+      mobileOffset={{ bottom: 80 }}
       icons={{
         success: (
           <CircleCheckIcon className="size-4" />
@@ -42,7 +43,13 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }
       toastOptions={{
         classNames: {
-          toast: "cn-toast shadow-lg",
+          toast: "cn-toast shadow-lg !border",
+          default: "!bg-violet-50 !text-violet-950 !border-violet-200 dark:!bg-violet-950/70 dark:!text-violet-100 dark:!border-violet-800/60",
+          success: "!bg-emerald-50 !text-emerald-950 !border-emerald-200 dark:!bg-emerald-950/70 dark:!text-emerald-100 dark:!border-emerald-800/60 [&_[data-icon]]:!text-emerald-600",
+          error: "!bg-rose-50 !text-rose-950 !border-rose-200 dark:!bg-rose-950/70 dark:!text-rose-100 dark:!border-rose-800/60 [&_[data-icon]]:!text-rose-600",
+          warning: "!bg-amber-50 !text-amber-950 !border-amber-200 dark:!bg-amber-950/70 dark:!text-amber-100 dark:!border-amber-800/60 [&_[data-icon]]:!text-amber-600",
+          info: "!bg-sky-50 !text-sky-950 !border-sky-200 dark:!bg-sky-950/70 dark:!text-sky-100 dark:!border-sky-800/60 [&_[data-icon]]:!text-sky-600",
+          loading: "!bg-slate-50 !text-slate-900 !border-slate-200 dark:!bg-slate-900/80 dark:!text-slate-100",
           title: "font-semibold",
           description: "!opacity-100 !text-current",
         },

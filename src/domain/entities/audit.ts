@@ -44,7 +44,7 @@ export const AUDIT_FLAG_LABELS: Record<AuditFlag, string> = {
   UNITS_LIMIT_EXCEEDED: "Más unidades con descuento",
   WORKER_NOT_ACTIVE: "Trabajador no activo",
   DAILY_LIMIT_EXCEEDED: "Superó el límite diario",
-  DISCOUNT_BELOW_MINIMUM: "Descuento con menos de 3 productos",
+  DISCOUNT_BELOW_MINIMUM: "Descuento sin llegar al mínimo de productos",
   INVALID_VERIFICATION: "Trabajador desconocido",
   GIFT_NOT_BIRTHDAY: "Regalo fuera de su cumpleaños",
   GIFT_ALREADY_USED: "Regalo repetido este año",
@@ -69,7 +69,7 @@ export const AUDIT_FLAG_HELP: Record<AuditFlag, string> = {
   DAILY_LIMIT_EXCEEDED:
     "El trabajador ya había usado su compra con descuento del día.",
   DISCOUNT_BELOW_MINIMUM:
-    "Se aplicó el descuento a una compra con menos productos del mínimo (3): con 1 o 2 productos no hay descuento.",
+    "Se aplicó el descuento a una compra sin llegar al mínimo: el descuento va a 3 productos y solo cuando lleva más de 3 (desde 4).",
   INVALID_VERIFICATION:
     "La venta menciona un trabajador que no existe en el sistema. No sumó puntos.",
   GIFT_NOT_BIRTHDAY:
@@ -118,6 +118,7 @@ export type AuditEventType =
   | "courtesy_denied"
   | "sold_without_stock"
   | "sold_expired"
+  | "worker_discount_line_changed"
   | "stock_adjusted"
   | "attendance_clock_in"
   | "attendance_clock_in_blocked"
@@ -141,7 +142,11 @@ export type AuditEventType =
   | "receipt_invoiced"
   | "user_login"
   | "user_login_failed"
-  | "user_logout";
+  | "user_logout"
+  | "location_created"
+  | "location_updated"
+  | "location_deactivated"
+  | "location_reactivated";
 
 export const AUDIT_EVENT_LABELS: Record<AuditEventType, string> = {
   worker_pin_failed: "Clave incorrecta",
@@ -162,6 +167,7 @@ export const AUDIT_EVENT_LABELS: Record<AuditEventType, string> = {
   courtesy_denied: "Cortesía rechazada (clave incorrecta)",
   sold_without_stock: "Vendido sin stock",
   sold_expired: "Vendido de un lote vencido",
+  worker_discount_line_changed: "Descuento cambiado en un producto",
   stock_adjusted: "Ajuste de stock por conteo",
   attendance_clock_in: "Marcó entrada",
   attendance_clock_in_blocked: "Intentó marcar entrada fuera de horario",
@@ -181,11 +187,15 @@ export const AUDIT_EVENT_LABELS: Record<AuditEventType, string> = {
   clock_out_with_open_till: "Marcó salida con la caja abierta",
   receipt_paid: "Factura de proveedor pagada",
   receipt_unpaid: "Pago de factura deshecho",
-  goods_received: "Mercadería recibida en Almacén",
+  goods_received: "Mercadería recibida en Almacén-Home",
   receipt_invoiced: "Factura de proveedor registrada",
   user_login: "Inició sesión",
   user_login_failed: "Intento de inicio de sesión fallido",
   user_logout: "Cerró sesión",
+  location_created: "Ubicación creada",
+  location_updated: "Ubicación editada",
+  location_deactivated: "Ubicación desactivada",
+  location_reactivated: "Ubicación reactivada",
 };
 
 // Everything that happened to a worker's record: who registered, edited,

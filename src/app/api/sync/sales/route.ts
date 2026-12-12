@@ -9,6 +9,7 @@ import {
 } from "@/domain/errors";
 import { userWithPermission } from "@/infrastructure/auth/guards";
 import { eInvoicingDeps, saleDeps } from "@/infrastructure/deps";
+import { notifyStockChangesLater } from "@/infrastructure/notifications";
 
 // Room for the electronic document sent right after the response (the motor
 // waits for SUNAT). If it does not finish, the outbox retries it.
@@ -43,6 +44,8 @@ export async function POST(request: Request) {
           console.error("Electronic document issue failed", error);
         }
       });
+      // What this sale left running out, to Telegram.
+      notifyStockChangesLater();
     }
     return NextResponse.json({ synced: true, ...result });
   } catch (error) {

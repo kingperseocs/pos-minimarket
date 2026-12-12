@@ -1,6 +1,6 @@
 "use client";
 
-import { ClipboardListIcon, HistoryIcon, SearchIcon } from "lucide-react";
+import { AlertTriangleIcon, ClipboardListIcon, HistoryIcon, SearchIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -11,10 +11,19 @@ import { TableCell, TableRow } from "@/components/ui/table";
 import { usePagination } from "@/hooks/use-pagination";
 import type { StockLot } from "@/domain/entities/inventory";
 import { cn } from "@/lib/utils";
+import { STOCK_TONE, StockBadge } from "@/components/stock-state";
+import {
+  isAlert,
+  STOCK_STATE_LABELS,
+  type StockState,
+  stockState,
+  worstState,
+} from "@/domain/services/stock-alert";
 import { DataTable, ID_COLUMN, IdCell } from "../data-table";
 import { DataTablePagination } from "../data-table-pagination";
 import { RowActions } from "../row-actions";
 import { type LocationOption, StockCountDialog } from "./stock-count-dialog";
+import { LowCountHelp } from "@/components/stock-legend";
 
 export type InventoryRow = {
   productId: number;
@@ -26,8 +35,19 @@ export type InventoryRow = {
   byLocation: Record<number, number>;
   total: number;
   tracksExpiry: boolean;
+  // Effective levels: "bajo" at the minimum, "por acabarse" at the critical.
+  minStock: number;
+  criticalStock: number;
   lots: StockLot[];
 };
+
+// The Tienda and the Almacén are judged against the minimum; machines aren't
+// (yet). Null = not judged.
+function cellState(row: InventoryRow, kind: LocationOption["kind"], units: number | undefined): StockState | null {
+  if (!row.trackStock || !row.isActive || units === undefined) return null;
+  if (kind !== "store" && kind !== "warehouse") return null;
+  return stockState(units, row.minStock, row.criticalStock);
+}
 
 export function Quantity({ value }: { value: number | undefined }) {
   if (value === undefined) return <span className="text-muted-foreground">—</span>;
@@ -41,19 +61,34 @@ export function Quantity({ value }: { value: number | undefined }) {
 export function InventoryTable({
   rows,
   locations,
+  initialLowOnly = false,
 }: {
   rows: InventoryRow[];
   locations: LocationOption[];
+  // Opened from "Se están acabando" (?estado=por-acabarse).
+  initialLowOnly?: boolean;
 }) {
   const [query, setQuery] = useState("");
+  const [lowOnly, setLowOnly] = useState(initialLowOnly);
   const needle = query.trim().toLowerCase();
-  const visible = needle
-    ? rows.filter(
-        (r) =>
-          r.productName.toLowerCase().includes(needle) ||
-          r.categoryName.toLowerCase().includes(needle),
-      )
-    : rows;
+  // The worst of the Tienda and the Almacén, and what to do about it.
+  const statusOf = (row: InventoryRow) => {
+    const states = locations.map((l) => ({
+      kind: l.kind,
+      state: cellState(row, l.kind, row.byLocation[l.id] ?? 0),
+    }));
+    const store = states.find((s) => s.kind === "store")?.state ?? "ok";
+    const warehouse = states.find((s) => s.kind === "warehouse")?.state ?? "ok";
+    return { worst: worstState(store ?? "ok", warehouse ?? "ok"), store, warehouse };
+  };
+  const lowCount = rows.filter((r) => isAlert(statusOf(r).worst)).length;
+  const visible = rows.filter(
+    (r) =>
+      (!needle ||
+        r.productName.toLowerCase().includes(needle) ||
+        r.categoryName.toLowerCase().includes(needle)) &&
+      (!lowOnly || isAlert(statusOf(r).worst)),
+  );
   const pagination = usePagination(visible);
 
   const columns = [
@@ -61,23 +96,45 @@ export function InventoryTable({
     { label: "Producto" },
     ...locations.map((l) => ({ label: l.name, className: "text-right" })),
     { label: "Total", className: "text-right" },
+    { label: "Estado" },
     { label: "Control" },
     { label: "Acciones", className: "text-right" },
   ];
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="relative max-w-sm">
-        <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          placeholder="Buscar producto o categoría"
-          className="pl-8"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full max-w-sm">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            placeholder="Buscar producto o categoría"
+            className="pl-8"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              pagination.setPage(1);
+            }}
+          />
+        </div>
+        <button
+          type="button"
+          aria-pressed={lowOnly}
+          disabled={lowCount === 0 && !lowOnly}
+          onClick={() => {
+            setLowOnly((v) => !v);
             pagination.setPage(1);
           }}
-        />
+          className={cn(
+            "inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium ring-1 ring-inset transition-colors disabled:opacity-50",
+            lowOnly
+              ? "bg-yellow-200 text-yellow-900 ring-yellow-300 dark:bg-yellow-400/30 dark:text-yellow-100"
+              : "bg-yellow-50 text-yellow-800 ring-yellow-200 hover:bg-yellow-100 dark:bg-yellow-400/10 dark:text-yellow-200",
+          )}
+        >
+          <AlertTriangleIcon className="size-4" aria-hidden />
+          Por acabarse ({lowCount})
+        </button>
+        <LowCountHelp />
       </div>
       <DataTable
         columns={columns}
@@ -101,13 +158,26 @@ export function InventoryTable({
                 {!row.isActive && " · inactivo"}
               </div>
             </TableCell>
-            {locations.map((l) => (
-              <TableCell key={l.id} className="text-right">
-                <Quantity value={row.trackStock ? row.byLocation[l.id] : undefined} />
-              </TableCell>
-            ))}
+            {locations.map((l) => {
+              const units = row.trackStock ? (row.byLocation[l.id] ?? 0) : undefined;
+              const state = cellState(row, l.kind, units);
+              return (
+                <TableCell
+                  key={l.id}
+                  className={cn("text-right", state && STOCK_TONE[state].cell)}
+                  title={state ? `${STOCK_STATE_LABELS[state]} · mínimo ${row.minStock} · crítico ${row.criticalStock}` : undefined}
+                >
+                  <span className={cn(state && STOCK_TONE[state].text)}>
+                    <Quantity value={row.trackStock ? row.byLocation[l.id] : undefined} />
+                  </span>
+                </TableCell>
+              );
+            })}
             <TableCell className="text-right font-medium">
               <Quantity value={row.trackStock ? row.total : undefined} />
+            </TableCell>
+            <TableCell>
+              <StatusCell status={statusOf(row)} row={row} />
             </TableCell>
             <TableCell>
               {row.trackStock ? (
@@ -134,6 +204,38 @@ export function InventoryTable({
           </TableRow>
         ))}
       </DataTable>
+    </div>
+  );
+}
+
+// "Crítico · Trasladar" / "Bajo · Pedir": the worst state and what to do.
+function StatusCell({
+  status,
+  row,
+}: {
+  status: { worst: StockState; store: StockState | null; warehouse: StockState | null };
+  row: InventoryRow;
+}) {
+  if (!row.trackStock) return <span className="text-muted-foreground">—</span>;
+  const levels = `mín. ${row.minStock} · crít. ${row.criticalStock}`;
+  if (status.worst === "ok") {
+    return (
+      <div className="flex flex-col items-start gap-1">
+        <StockBadge state="ok" units={0} label={STOCK_STATE_LABELS.ok} />
+        <span className="text-xs text-muted-foreground">{levels}</span>
+      </div>
+    );
+  }
+  const actions = [
+    status.store && isAlert(status.store) ? "Trasladar a Corpac-Hco" : null,
+    status.warehouse && isAlert(status.warehouse) ? "Pedir al proveedor" : null,
+  ].filter(Boolean);
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <StockBadge state={status.worst} units={0} label={STOCK_STATE_LABELS[status.worst]} />
+      <span className="text-xs text-muted-foreground">
+        {actions.join(" · ")} · {levels}
+      </span>
     </div>
   );
 }

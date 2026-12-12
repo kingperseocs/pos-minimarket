@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { attachInvoicePhotoUseCase } from "@/application/use-cases/inventory/attach-invoice-photo";
 import { countStockUseCase } from "@/application/use-cases/inventory/count-stock";
 import {
   reviewCountUseCase,
@@ -16,6 +17,7 @@ import { receiveShipmentUseCase } from "@/application/use-cases/inventory/receiv
 import { registerInvoiceUseCase } from "@/application/use-cases/inventory/register-invoice";
 import { transferStockUseCase } from "@/application/use-cases/inventory/transfer-stock";
 import { requirePermission } from "@/infrastructure/auth/guards";
+import { notifyStockChangesLater } from "@/infrastructure/notifications";
 import {
   auditRepository,
   dailyCountRepository,
@@ -48,16 +50,19 @@ export async function countStock(input: unknown) {
 
     revalidatePath("/admin", "layout");
     revalidatePath("/pos");
+    notifyStockChangesLater();
     return result;
   });
 }
 
 // Stock moved: inventory, products (stock and average cost), the till's
-// catalog and the dashboard steps all change.
+// catalog and the dashboard steps all change, and Telegram hears about what
+// started running out.
 function revalidateStockViews() {
   revalidatePath("/admin", "layout");
   revalidatePath("/almacen", "layout");
   revalidatePath("/pos");
+  notifyStockChangesLater();
 }
 
 // The admin's one-step receipt: what arrived and its invoice together.
@@ -97,6 +102,16 @@ export async function receiveShipment(input: unknown) {
     );
     revalidateStockViews();
     return result;
+  });
+}
+
+// The invoice came after the goods: its photo, by the Almacén or the admin.
+export async function attachInvoicePhoto(input: unknown) {
+  return runAction(async () => {
+    await requireStock();
+    await attachInvoicePhotoUseCase({ receiving: receivingRepository }, input);
+    revalidatePath("/almacen");
+    revalidatePath("/admin/inventory", "layout");
   });
 }
 

@@ -16,11 +16,12 @@ import { storeHhmm } from "@/components/attendance/time-format";
 import { CorrectMarkDialog } from "@/components/admin/attendance/correct-mark-dialog";
 import { ReviewCorrectionDialog } from "@/components/admin/attendance/review-correction-dialog";
 import { PageHeader } from "@/components/admin/page-header";
+import { Duration } from "@/components/duration";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ATTENDANCE_FIELD_LABELS } from "@/domain/entities/attendance";
-import { formatMinutes, workedMinutes } from "@/domain/services/attendance";
+import { workedMinutes } from "@/domain/services/attendance";
 import { STORE_TIME_ZONE, storeDateKey } from "@/domain/value-objects/store-time";
 import { attendanceDeps } from "@/infrastructure/deps";
 import { cn } from "@/lib/utils";
@@ -190,17 +191,17 @@ export default async function AttendanceDetailPage({
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[
+        {([
           ["Entrada", timeFormat.format(record.clockInAt)],
           ["Salida", record.clockOutAt ? timeFormat.format(record.clockOutAt) : "Sin salida"],
-          ["Horas", worked === null ? "—" : formatMinutes(worked)],
+          ["Horas", worked === null ? "—" : <Duration minutes={worked} />],
           [
             "Horario",
             record.scheduledStart && record.scheduledEnd
               ? `${timeFormat.format(record.scheduledStart)} – ${timeFormat.format(record.scheduledEnd)}`
               : "Sin horario",
           ],
-        ].map(([label, value]) => (
+        ] satisfies [string, React.ReactNode][]).map(([label, value]) => (
           <Card key={label} size="sm">
             <CardHeader>
               <div className="text-sm text-muted-foreground">{label}</div>
@@ -212,15 +213,15 @@ export default async function AttendanceDetailPage({
       <div className="flex flex-wrap gap-2 text-sm">
         {record.lateMinutes > 0 && (
           <Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400">
-            Tardanza {record.lateMinutes} min
+            Tardanza <Duration minutes={record.lateMinutes} />
           </Badge>
         )}
         {record.earlyLeaveMinutes > 0 && (
-          <Badge variant="outline">Salió {record.earlyLeaveMinutes} min antes</Badge>
+          <Badge variant="outline">Salió <Duration minutes={record.earlyLeaveMinutes} /> antes</Badge>
         )}
         {record.toleranceMin !== null && (
           <Badge variant="outline" className="text-muted-foreground">
-            Tolerancia {record.toleranceMin} min
+            Tolerancia <Duration minutes={record.toleranceMin} />
           </Badge>
         )}
       </div>

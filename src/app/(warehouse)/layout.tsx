@@ -35,7 +35,7 @@ export default async function WarehouseLayout({
               <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
                 <WarehouseIcon className="size-4" aria-hidden />
               </span>
-              Almacén
+              Almacén-Home
             </Link>
             <div className="flex items-center gap-2">
               <AreaLinks role={user.role} current="stock" />
@@ -49,7 +49,7 @@ export default async function WarehouseLayout({
             </div>
           </header>
           {/* The warehouse keeper works only after "Marcar entrada". */}
-          <main className="mx-auto w-full max-w-3xl flex-1 p-4">
+          <main className="mx-auto w-full max-w-6xl flex-1 p-4">
             <AttendanceGate>{children}</AttendanceGate>
           </main>
           <AppFooter />

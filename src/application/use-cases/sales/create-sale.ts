@@ -122,9 +122,39 @@ export async function createSaleUseCase(
   const promo = data.promoDiscountId
     ? await repos.promos.findById(data.promoDiscountId)
     : null;
+  // Other options picked for single products (20% on one, the sale's 30% on
+  // the rest), also with the server's percent.
+  const lineOptionIds = [
+    ...new Set(
+      items.flatMap((item) =>
+        item.promoDiscountId && item.promoDiscountId !== promo?.id ? [item.promoDiscountId] : [],
+      ),
+    ),
+  ];
+  const lineOptions = new Map<number, number>();
+  let unknownLineOption = false;
+  for (const id of lineOptionIds) {
+    const option = await repos.promos.findById(id);
+    if (option) lineOptions.set(id, option.percent);
+    else unknownLineOption = true;
+  }
+  // Each line with the option and percent it took (none without discount).
+  const pricedItems = items.map((item) => {
+    if (item.discountAmount <= 0) {
+      return { ...item, promoDiscountId: null, promoDiscountPercent: 0, promoPercent: null };
+    }
+    const own = item.promoDiscountId && item.promoDiscountId !== promo?.id ? item.promoDiscountId : null;
+    const ownPercent = own ? (lineOptions.get(own) ?? null) : null;
+    return {
+      ...item,
+      promoDiscountId: own && ownPercent !== null ? own : (promo?.id ?? null),
+      promoDiscountPercent: ownPercent ?? promo?.percent ?? 0,
+      promoPercent: ownPercent,
+    };
+  });
 
   const flags: AuditFlag[] = evaluateSaleFlags({
-    lines: items,
+    lines: pricedItems,
     catalog,
     chargedDiscount,
     giftTotal,
@@ -135,7 +165,7 @@ export async function createSaleUseCase(
     promo,
   });
   // The POS referenced a discount the server doesn't know.
-  if (data.promoDiscountId && !promo) flags.push("DISCOUNT_MISMATCH");
+  if ((data.promoDiscountId && !promo) || unknownLineOption) flags.push("DISCOUNT_MISMATCH");
   // The POS referenced a worker the server doesn't know.
   if (data.workerId && !worker) flags.push("INVALID_VERIFICATION");
 
@@ -156,7 +186,12 @@ export async function createSaleUseCase(
     shiftUuid: data.shiftUuid ?? null,
     cashierId,
     paymentType: data.paymentType,
-    items,
+    // promoPercent was only for the audit above.
+    items: pricedItems.map((item) => {
+      const stored = { ...item };
+      delete (stored as { promoPercent?: number | null }).promoPercent;
+      return stored;
+    }),
     clientCreatedAt: data.clientCreatedAt,
     subtotal,
     discountTotal: chargedDiscount,
