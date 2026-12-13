@@ -330,6 +330,34 @@
       "when": 1797079031727,
       "tag": "0046_critical_stock",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797082435159,
+      "tag": "0047_transfer_receipts",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797083898791,
+      "tag": "0048_transfer_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797180158999,
+      "tag": "0049_telegram_topics",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797183145236,
+      "tag": "0050_transfer_request_priority",
+      "breakpoints": true
     }
   ]
 }

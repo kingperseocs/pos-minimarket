@@ -48,7 +48,7 @@ const unitsText = (n: number) => (n === 1 ? "1 unidad" : `${n} unidades`);
 // "Quedan 3 unidades en la Tienda: traslada del Almacén."
 export function stockAlertText(state: StockState, place: StockPlace, units: number) {
   const where = place === "store" ? "Corpac-Hco" : "Almacén-Home";
-  const action = place === "store" ? "traslada de Almacén-Home" : "pídele al proveedor";
+  const action = place === "store" ? "pídelo a Almacén-Home" : "pídele al proveedor";
   if (state === "ok") return `Hay ${unitsText(units)} en ${where}.`;
   if (state === "out") {
     return units < 0

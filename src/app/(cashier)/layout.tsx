@@ -10,6 +10,10 @@ import { AreaLinks } from "@/components/layout/area-links";
 import { FireModeToggle } from "@/components/layout/fire-mode-toggle";
 import { LogoutButton } from "@/components/layout/logout-button";
 import { CloseShiftButton } from "@/components/pos/close-shift-button";
+import { IncomingTransfers } from "@/components/pos/incoming-transfers";
+import { ShiftOpenChip } from "@/components/pos/shift-open-chip";
+import { listIncomingTransfersUseCase } from "@/application/use-cases/inventory/receive-transfer";
+import { receivingRepository } from "@/infrastructure/repositories";
 import { getCashierGoalProgressUseCase } from "@/application/use-cases/goals/goal-progress";
 import { GoalChip } from "@/components/goals/goal-chip";
 import { goalDeps } from "@/infrastructure/deps";
@@ -21,10 +25,15 @@ export default async function CashierLayout({
   children: React.ReactNode;
 }) {
   const user = await requirePagePermission("sell");
-  const [attendance, goal] = await Promise.all([
+  const [attendance, goal, incoming] = await Promise.all([
     initialAttendance(user),
     // The team's monthly goal: the rocket's progress, no amounts nor percentages.
     getCashierGoalProgressUseCase(goalDeps),
+    // Transfers on their way: the cashier checks them before they're sold.
+    listIncomingTransfersUseCase(receivingRepository).catch((error) => {
+      console.error("No se pudieron leer los traslados en camino", error);
+      return [];
+    }),
   ]);
 
   return (
@@ -46,6 +55,8 @@ export default async function CashierLayout({
               <span className="hidden sm:inline">NAVEXPRESS ·</span> Caja
             </span>
             <GoalChip goal={goal} align="start" />
+            {/* Shown only while a shift is open at the till. */}
+            <ShiftOpenChip />
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
             <AreaLinks role={user.role} current="sell" />
@@ -53,6 +64,8 @@ export default async function CashierLayout({
               <ReceiptTextIcon data-icon="inline-start" />
               <span className="hidden md:inline">Comprobantes</span>
             </Button>
+            {/* Next to Comprobantes: the transfers to check (amber while some wait). */}
+            <IncomingTransfers initial={incoming} />
             <AttendanceBadge />
             <span className="hidden items-center gap-1.5 text-sm text-muted-foreground sm:flex">
               <UserRoundIcon className="size-4" aria-hidden />

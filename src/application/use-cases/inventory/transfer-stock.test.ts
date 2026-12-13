@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { NewStockTransfer } from "@/domain/entities/receiving";
+import type { AuditRepository } from "@/domain/repositories/audit-repository";
 import type { InventoryRepository } from "@/domain/repositories/inventory-repository";
 import type { PresentationRepository } from "@/domain/repositories/presentation-repository";
 import type { ReceivingRepository } from "@/domain/repositories/receiving-repository";
@@ -27,6 +28,7 @@ function setup() {
       listStock: async () => [{ productId: 5, productName: "Agua", byLocation: { 1: 40 } }],
     } as unknown as InventoryRepository,
     presentations: { listAll: async () => [] } as unknown as PresentationRepository,
+    audit: { record: async () => {} } as unknown as AuditRepository,
   };
   return { repos, saved };
 }

@@ -52,9 +52,9 @@ describe("stock alert", () => {
   });
 
   it("says what to do", () => {
-    assert.equal(stockAlertText("critical", "store", 3), "Quedan 3 unidades en Corpac-Hco: traslada de Almacén-Home.");
+    assert.equal(stockAlertText("critical", "store", 3), "Quedan 3 unidades en Corpac-Hco: pídelo a Almacén-Home.");
     assert.equal(stockAlertText("low", "warehouse", 1), "Queda 1 unidad en Almacén-Home: pídele al proveedor.");
-    assert.equal(stockAlertText("out", "store", 0), "Se acabó en Corpac-Hco: traslada de Almacén-Home.");
+    assert.equal(stockAlertText("out", "store", 0), "Se acabó en Corpac-Hco: pídelo a Almacén-Home.");
     assert.match(stockAlertText("out", "store", -2), /2 unidades de menos/);
   });
 });

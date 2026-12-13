@@ -28,7 +28,7 @@ export function CategorySidebar({
   return (
     // Full height of the till, scrolling inside with a thin bar in the
     // rail's own colours (no white bar on the navy / red).
-    <aside className="flex h-full min-h-0 w-24 shrink-0 flex-col gap-2 overflow-y-auto border-r border-sidebar-border bg-sidebar p-2 pb-4 [scrollbar-color:var(--sidebar-accent)_transparent] [scrollbar-width:thin] sm:w-36 sm:p-3 sm:pb-4">
+    <aside className="flex h-full min-h-0 w-24 shrink-0 flex-col gap-2 overflow-y-auto border-r border-sidebar-border bg-sidebar p-2 pb-0 [scrollbar-color:var(--sidebar-accent)_transparent] [scrollbar-width:thin] sm:w-36 sm:p-3 sm:pb-0">
       {categories.map((category) => {
         const isSelected = category.value === selected;
         const isEmpty = stockedIds ? !stockedIds.has(category.value) : false;
@@ -54,6 +54,12 @@ export function CategorySidebar({
           </button>
         );
       })}
+      {/* A soft end over the footer (no hard cut), and room so the last
+          tile is read whole when scrolled to the bottom. */}
+      <div
+        aria-hidden
+        className="pointer-events-none sticky bottom-0 -mx-2 mt-auto h-10 shrink-0 bg-gradient-to-t from-sidebar via-sidebar/80 to-transparent sm:-mx-3"
+      />
     </aside>
   );
 }

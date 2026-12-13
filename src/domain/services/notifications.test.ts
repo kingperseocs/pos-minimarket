@@ -5,8 +5,10 @@ import {
   escapeHtml,
   formatDailySummary,
   formatNotices,
+  formatRestocked,
   type Notice,
   type NoticeState,
+  restockedNames,
 } from "./notifications";
 
 const stock = (key: string, state: "low" | "critical" | "out", units = 3): Notice => ({
@@ -71,7 +73,7 @@ describe("formatNotices", () => {
     assert.ok(text.indexOf("Agotado") < text.indexOf("Bajo"));
     assert.ok(text.indexOf("Bajo") < text.indexOf("Por vencer"));
     assert.ok(text.includes("Yogurt &lt;Fresa&gt;"));
-    assert.ok(text.includes("quedan 3 (mín. 12). Traslada de Almacén-Home."));
+    assert.ok(text.includes("quedan 3 (mín. 12). Pídelo a Almacén-Home desde la campanita 🔔."));
     assert.ok(text.includes("vencen el 16/12 (en 7 días)"));
   });
 
@@ -88,5 +90,26 @@ describe("formatDailySummary", () => {
   it("counts products, out of stock and lots", () => {
     const text = formatDailySummary([stock("a", "out", 0)], [lot("b", "expired", -1), lot("c", "soon")]);
     assert.ok(text?.includes("1 por acabarse (1 agotado) · 1 lote vencido · 1 lote por vencer"));
+  });
+});
+
+describe("urgent headings and restocked products", () => {
+  it("marks the urgent groups with ❗", () => {
+    const text = formatNotices([stock("a", "out", 0), stock("b", "critical", 2), stock("c", "low")]);
+    assert.ok(text.includes("❗🔴 <b>Agotado</b>"));
+    assert.ok(text.includes("❗🟠 <b>Crítico</b>"));
+    assert.ok(text.includes("⚠️ <b>Bajo</b>") && !text.includes("❗⚠️"));
+  });
+
+  it("names the products back in stock, once each, skipping the turned-off ones", () => {
+    const products = [
+      { productId: 1, productName: "Galleta Ritz", isActive: true, trackStock: true },
+      { productId: 2, productName: "Agua <Cielo>", isActive: true, trackStock: true },
+      { productId: 3, productName: "Descontinuado", isActive: false, trackStock: true },
+    ];
+    const names = restockedNames(["stock:1:2", "stock:1:1", "stock:2:2", "stock:3:2", "lot:9"], products);
+    assert.deepEqual(names, ["Galleta Ritz", "Agua <Cielo>"]);
+    assert.equal(formatRestocked(names), "✅ <b>Con stock:</b> Galleta Ritz, Agua &lt;Cielo&gt;");
+    assert.equal(formatRestocked([]), null);
   });
 });

@@ -73,10 +73,10 @@ const ddmm = (dateKey: string) => {
 const unitsText = (n: number) => (n === 1 ? "1 und" : `${n} und`);
 
 const HEADINGS: Record<NoticeState, string> = {
-  out: "🔴 <b>Agotado</b>",
-  critical: "🟠 <b>Crítico</b>",
+  out: "❗🔴 <b>Agotado</b>",
+  critical: "❗🟠 <b>Crítico</b>",
   low: "⚠️ <b>Bajo</b>",
-  expired: "⛔ <b>Vencido</b>",
+  expired: "❗⛔ <b>Vencido</b>",
   soon: "📅 <b>Por vencer</b>",
 };
 const ORDER: NoticeState[] = ["out", "critical", "low", "expired", "soon"];
@@ -85,7 +85,7 @@ function line(notice: Notice) {
   const name = `<b>${escapeHtml(notice.productName)}</b>`;
   const where = escapeHtml(displayLocationName(notice.locationName));
   if (notice.kind === "stock") {
-    const action = notice.place === "store" ? "Traslada de Almacén-Home." : "Pídele al proveedor.";
+    const action = notice.place === "store" ? "Pídelo a Almacén-Home desde la campanita 🔔." : "Pídele al proveedor.";
     const amount =
       notice.state === "out"
         ? notice.units < 0
@@ -109,6 +109,30 @@ export function formatNotices(notices: Notice[]): string {
     if (group.length === 0) return [];
     return [[HEADINGS[state], ...group.map(line)].join("\n")];
   }).join("\n\n");
+}
+
+// Of the stock alerts just cleared, the products that have stock again
+// (not the ones that left the list because they were turned off or stopped
+// tracking stock). One name per product, in the order of the alerts.
+export function restockedNames(
+  cleared: string[],
+  stock: { productId: number; productName: string; isActive: boolean; trackStock: boolean }[],
+): string[] {
+  const names: string[] = [];
+  for (const key of cleared) {
+    const [kind, productId] = key.split(":");
+    if (kind !== "stock") continue;
+    const product = stock.find((s) => s.productId === Number(productId));
+    if (!product?.isActive || !product.trackStock) continue;
+    if (!names.includes(product.productName)) names.push(product.productName);
+  }
+  return names;
+}
+
+// ✅ Con stock: Galleta Ritz…, Agua Cielo… — the alert was taken care of.
+export function formatRestocked(names: string[]): string | null {
+  if (names.length === 0) return null;
+  return `✅ <b>Con stock:</b> ${names.map(escapeHtml).join(", ")}`;
 }
 
 // The 8 am summary: what is still pending today. Null when all is fine.

@@ -25,8 +25,9 @@ export function packBaseName(name: string) {
   return base || name.trim();
 }
 
+// Units, abbreviated: "1 und", "24 unds".
 export function unitsLabel(units: number) {
-  return `${units} ${units === 1 ? "unidad" : "unidades"}`;
+  return `${units} ${units === 1 ? "und" : "unds"}`;
 }
 
 // Spanish plural of a pack name: Caja → Cajas, Cajón → Cajones,
@@ -43,7 +44,7 @@ export function pluralPack(name: string, count: number) {
   return [plural, ...words.slice(1)].join(" ");
 }
 
-// "2 Cajas", "4 Paquetes", "12 unidades".
+// "2 Cajas", "4 Paquetes", "12 unds".
 export function packCount(count: number, pack: PackInfo | null) {
   if (!pack) return unitsLabel(count);
   return `${count} ${pluralPack(packBaseName(pack.name), count)}`;
@@ -104,14 +105,14 @@ export function packComposition(pack: PackInfo | null, packs: PackInfo[]): strin
   return parts.join(" · ");
 }
 
-// "88 Paquetes", "88 Paquetes y 1 unidad suelta"; null when it isn't
+// "88 Paquetes", "88 Paquetes y 1 und suelta"; null when it isn't
 // even one pack (the units say it all).
 export function unitsInPacks(units: number, pack: PackInfo | null): string | null {
   if (!pack || pack.unitsTotal <= 1 || units < pack.unitsTotal) return null;
   const whole = Math.floor(units / pack.unitsTotal);
   const rest = units - whole * pack.unitsTotal;
   const packs = packCount(whole, pack);
-  return rest === 0 ? packs : `${packs} y ${rest} ${rest === 1 ? "unidad suelta" : "unidades sueltas"}`;
+  return rest === 0 ? packs : `${packs} y ${rest} ${rest === 1 ? "und suelta" : "unds sueltas"}`;
 }
 
 // The transfer to the Tienda told in full sentences, one per place.
@@ -139,12 +140,12 @@ export function transferSentences(input: {
 
   const composition = packComposition(pack, packs);
   const carry = pack
-    ? `Llevas ${packCount(quantity, pack)} a ${to}, o sea ${unitsLabel(units)}.${composition ? ` ${composition}.` : ""}`
+    ? `Llevas ${packCount(quantity, pack)} a ${to}, es decir ${unitsLabel(units)}.${composition ? ` ${composition}.` : ""}`
     : `Llevas ${unitsLabel(units)} a ${to}.`;
 
   const warehouse = tooMany
     ? `En Almacén-Home solo hay ${unitsLabel(available)}${inPacks(available)}: no alcanza para llevar ${unitsLabel(units)}.`
-    : `En Almacén-Home hay ${unitsLabel(available)}; después del traslado quedarán ${unitsLabel(available - units)}${inPacks(available - units)}.`;
+    : `En Almacén-Home hay ${unitsLabel(available)}${inPacks(available)}; después del traslado quedarán ${unitsLabel(available - units)}${inPacks(available - units)}.`;
 
   const after = inStore + units;
   let store: string;
@@ -154,15 +155,15 @@ export function transferSentences(input: {
       ? `${missing}.`
       : after < 0
         ? `${missing}; aun con este traslado le faltarán ${unitsLabel(-after)}.`
-        : `${missing}; con este traslado quedará con ${unitsLabel(after)}.`;
+        : `${missing}; con este traslado quedará con ${unitsLabel(after)}${inPacks(after)}.`;
   } else if (inStore === 0) {
     store = tooMany
       ? `${To} no tiene unidades de este producto.`
-      : `${To} no tiene unidades de este producto; con este traslado tendrá ${unitsLabel(after)}.`;
+      : `${To} no tiene unidades de este producto; con este traslado tendrá ${unitsLabel(after)}${inPacks(after)}.`;
   } else {
     store = tooMany
-      ? `En ${to} hay ${unitsLabel(inStore)}.`
-      : `En ${to} hay ${unitsLabel(inStore)}; con este traslado tendrá ${unitsLabel(after)}.`;
+      ? `En ${to} hay ${unitsLabel(inStore)}${inPacks(inStore)}.`
+      : `En ${to} hay ${unitsLabel(inStore)}${inPacks(inStore)}; con este traslado tendrá ${unitsLabel(after)}${inPacks(after)}.`;
   }
 
   return { carry, warehouse, store, tooMany };

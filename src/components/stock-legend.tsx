@@ -51,8 +51,8 @@ export function StockLegend({ showLevelsLink = false }: { showLevelsLink?: boole
         ))}
       </ul>
       <p>
-        <span className="font-medium text-foreground">Corpac-Hco</span> por acabarse → traslada de
-        Almacén-Home. <span className="font-medium text-foreground">Almacén-Home</span> por acabarse →
+        <span className="font-medium text-foreground">Corpac-Hco</span> por acabarse → pídelo a
+        Almacén-Home desde la campanita. <span className="font-medium text-foreground">Almacén-Home</span> por acabarse →
         pídele al proveedor.
       </p>
       <LevelsNote showLink={showLevelsLink} />
@@ -79,7 +79,7 @@ export function LowCountHelp() {
         ))}
       </ul>
       <p>
-        <span className="font-medium text-foreground">Corpac-Hco</span> baja → traslada de Almacén-Home.{" "}
+        <span className="font-medium text-foreground">Corpac-Hco</span> baja → pídelo a Almacén-Home.{" "}
         <span className="font-medium text-foreground">Almacén-Home</span> bajo → pídele al proveedor.
       </p>
     </InfoHint>

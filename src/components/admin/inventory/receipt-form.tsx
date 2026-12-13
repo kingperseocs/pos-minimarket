@@ -585,7 +585,7 @@ export function ReceiptForm({
                 {reception ? (
                   units > 0 && (
                     <p className="text-right text-sm text-muted-foreground tabular-nums">
-                      Entran a Almacén-Home: <strong className="text-foreground">{units} unidades</strong>
+                      Entran a Almacén-Home: <strong className="text-foreground">{units} {units === 1 ? "und" : "unds"}</strong>
                     </p>
                   )
                 ) : (

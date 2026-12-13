@@ -104,7 +104,7 @@ describe("registerInvoiceUseCase", () => {
     assert.equal(line.unitCost, 0.7);
     assert.equal(applied[0].docNumber, "F016-5981");
     assert.equal(applied[0].total, 25.2);
-    assert.deepEqual(result, { id: 7, gaps: 0, total: 25.2 });
+    assert.deepEqual(result, { id: 7, gaps: 0, total: 25.2, gapLines: [] });
   });
 
   it("applies the supplier's discount to the line", async () => {

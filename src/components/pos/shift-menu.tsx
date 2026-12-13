@@ -25,15 +25,10 @@ import {
 
 type View = ShiftView;
 
-const timeFormat = new Intl.DateTimeFormat("es-PE", {
-  hour: "2-digit",
-  minute: "2-digit",
-});
-
 const toAmount = (value: string) => Math.round(Number(value) * 100) / 100;
 
-// The open shift at the till: a status label ("Caja abierta · desde 7:02 ·
-// 12 ventas") and two visible actions, money in / money out. "Cerrar caja"
+// The open shift at the till: two visible actions, money in / money out
+// ("Abierta desde 7:02" sits in the header, next to the goal). "Cerrar caja"
 // lives in the header next to "Salir" (CloseShiftButton) and opens the same
 // panel, where the cashier writes what they count (never what the system
 // expects).
@@ -124,24 +119,6 @@ export function ShiftMenu({
   return (
     <>
       <div className="flex items-center gap-1.5">
-        {/* Status only: not a button. */}
-        <span
-          className="flex h-9 items-center gap-2 rounded-lg border bg-emerald-500/5 px-2.5 text-sm"
-          title={`Abierta a las ${timeFormat.format(new Date(shift.openedAt))} con ${formatSoles(shift.openingCash)}`}
-        >
-          <span aria-hidden className="relative flex size-2">
-            <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-60 motion-reduce:hidden" />
-            <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
-          </span>
-          <span className="hidden font-medium lg:inline">Caja abierta ·</span>
-          <span className="tabular-nums">
-            <span className="hidden sm:inline">desde </span>
-            {timeFormat.format(new Date(shift.openedAt))}
-          </span>
-          <span className="hidden text-muted-foreground tabular-nums md:inline">
-            · {shift.salesCount} {shift.salesCount === 1 ? "venta" : "ventas"}
-          </span>
-        </span>
         <Button
           variant="outline"
           className="h-9 px-2.5 sm:px-3"

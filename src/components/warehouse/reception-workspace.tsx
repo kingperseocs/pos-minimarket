@@ -1,6 +1,14 @@
 "use client";
 
-import { CalendarCheckIcon, ChevronRightIcon, PlusIcon, SearchIcon, TruckIcon, XIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  CalendarCheckIcon,
+  ChevronRightIcon,
+  PlusIcon,
+  SearchIcon,
+  TruckIcon,
+  XIcon,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { DataTablePagination } from "@/components/admin/data-table-pagination";
@@ -340,7 +348,8 @@ function SupplierPicker({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-heading text-lg font-semibold">¿Quién llegó?</h2>
         {onCancel && (
-          <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+          <Button type="button" variant="outline" onClick={onCancel}>
+            <ArrowLeftIcon data-icon="inline-start" />
             Volver al camión en curso
           </Button>
         )}

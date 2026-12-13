@@ -93,6 +93,11 @@ const EVENT_MODULES: Record<AuditEventType, AuditModule> = {
   location_updated: "ubicaciones",
   location_deactivated: "ubicaciones",
   location_reactivated: "ubicaciones",
+  transfer_requested: "inventario",
+  transfer_request_cancelled: "inventario",
+  transfer_dispatched: "inventario",
+  transfer_received: "inventario",
+  transfer_shortage_resolved: "inventario",
 };
 
 export function auditEventModule(type: AuditEventType): AuditModule {
@@ -376,6 +381,50 @@ function receiptPaymentDetail(payload: Record<string, unknown>) {
 }
 
 // "Ingreso #7 · 2 productos · 72 und · 1 escaneado · con foto".
+const RESOLUTION_TEXT: Record<string, string> = {
+  written_off: "merma",
+  found_store: "apareció en Corpac-Hco",
+  returned_warehouse: "regresó a Almacén-Home",
+};
+
+// "Traslado #34 · Pedido #12 · 3 productos · 52 und · en camino".
+function transferDetail(type: AuditEventType, payload: Record<string, unknown>) {
+  const lines = Number(payload.lines ?? 0);
+  const products = lines > 0 ? `${lines} ${lines === 1 ? "producto" : "productos"}` : null;
+  const units = payload.units !== undefined ? `${String(payload.units)} und` : null;
+  switch (type) {
+    case "transfer_requested":
+      return [`Pedido #${String(payload.requestId)}`, products, units].filter(Boolean).join(" · ");
+    case "transfer_request_cancelled":
+      return `Pedido #${String(payload.requestId)}`;
+    case "transfer_dispatched":
+      return [
+        `Traslado #${String(payload.transferId)}`,
+        payload.requestId ? `Pedido #${String(payload.requestId)}` : "sin pedido",
+        products,
+        units,
+        payload.inTransit ? "en camino" : "entregado",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    case "transfer_received": {
+      const missing = Number(payload.missingUnits ?? 0);
+      return [
+        `Traslado #${String(payload.transferId)}`,
+        missing > 0 ? `faltan ${missing} und` : "todo conforme",
+      ].join(" · ");
+    }
+    default:
+      return [
+        `Traslado #${String(payload.transferId)}`,
+        `${String(payload.productName ?? "")} × ${String(payload.missing ?? 0)}`,
+        RESOLUTION_TEXT[String(payload.status)] ?? null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+  }
+}
+
 function goodsReceivedDetail(payload: Record<string, unknown>) {
   const lines = Number(payload.lines ?? 0);
   const scanned = Number(payload.scanned ?? 0);
@@ -439,6 +488,12 @@ export function auditEventDescription(event: {
       return goodsReceivedDetail(payload);
     case "receipt_invoiced":
       return receiptInvoicedDetail(payload);
+    case "transfer_requested":
+    case "transfer_request_cancelled":
+    case "transfer_dispatched":
+    case "transfer_received":
+    case "transfer_shortage_resolved":
+      return transferDetail(type, payload);
     case "worker_discount_line_changed":
       // "Galleta Ritz: 30% → 20% (−S/ 1.56) — Juan Pérez".
       return [

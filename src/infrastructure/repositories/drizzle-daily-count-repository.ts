@@ -299,7 +299,7 @@ export class DrizzleDailyCountRepository implements DailyCountRepository {
           qtyDelta: delta,
           type: "count_adjustment",
           refId: count.uuid,
-          note: data.note ?? `Conteo del día #${count.id} aprobado`,
+          note: data.note ?? `CheckList del día #${count.id} aprobado`,
           actorId: data.actorId,
           occurredAt: now,
         });

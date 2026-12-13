@@ -7,6 +7,7 @@ import { getExpiringLotsUseCase } from "@/application/use-cases/inventory/get-in
 import { ExpiringLotsPanel } from "@/components/admin/inventory/expiring-lots-panel";
 import { LowStockCard } from "@/components/admin/inventory/low-stock-card";
 import { getLowStockAlertsUseCase } from "@/application/use-cases/inventory/get-low-stock";
+import { getRestockSuggestionsUseCase } from "@/application/use-cases/inventory/transfer-requests";
 import { SalesAnalyticsSection } from "@/components/admin/analytics/sales-analytics-section";
 import { PendingTasksPopover } from "@/components/admin/pending-tasks-popover";
 import { setupSteps } from "@/components/admin/setup-steps";
@@ -21,6 +22,7 @@ import {
   categoryRepository,
   inventoryRepository,
   productRepository,
+  receivingRepository,
   salesAnalyticsRepository,
   sampleSalesAnalyticsRepository,
   supplierRepository,
@@ -41,8 +43,11 @@ async function PendingSection() {
 }
 
 async function LowStockSection() {
-  const alerts = await getLowStockAlertsUseCase(inventoryRepository);
-  return <LowStockCard alerts={alerts} />;
+  const [alerts, restock] = await Promise.all([
+    getLowStockAlertsUseCase(inventoryRepository),
+    getRestockSuggestionsUseCase({ inventory: inventoryRepository, receiving: receivingRepository }),
+  ]);
+  return <LowStockCard alerts={alerts} restock={restock} />;
 }
 
 async function ExpiringSection() {

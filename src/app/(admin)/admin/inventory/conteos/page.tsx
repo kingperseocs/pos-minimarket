@@ -35,7 +35,7 @@ const COLUMNS = [
 const countButton = (
   <Button nativeButton={false} render={<Link href="/almacen/conteo" />}>
     <ClipboardCheckIcon data-icon="inline-start" />
-    Hacer conteo del día
+    Hacer CheckList del día
   </Button>
 );
 
@@ -46,7 +46,7 @@ async function CountsContent() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Conteos del día"
+        title="CheckList del día"
         description={
           pending === 0
             ? "Cada día se cuentan unos pocos productos. Lo que no coincide llega aquí para que lo revises."

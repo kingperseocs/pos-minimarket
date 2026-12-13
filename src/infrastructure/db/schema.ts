@@ -84,6 +84,27 @@ export const countItemStatusEnum = pgEnum("count_item_status", [
   "rejected",
 ]);
 
+// A transfer to the kiosk travels until the cashier checks what arrived;
+// transfers to vending machines (no cashier) are received on dispatch.
+export const transferStatusEnum = pgEnum("transfer_status", [
+  "in_transit",
+  "received",
+  "received_with_shortage",
+]);
+// Why fewer units arrived than were dispatched.
+export const transferShortageReasonEnum = pgEnum("transfer_shortage_reason", [
+  "lost",
+  "damaged",
+  "other",
+]);
+// What the admin decided about a shortage.
+export const transferShortageStatusEnum = pgEnum("transfer_shortage_status", [
+  "open",
+  "written_off", // lost: the store assumes it
+  "found_store", // turned up at the kiosk after all
+  "returned_warehouse", // went back to the Almacén
+]);
+
 // What happened with units that didn't match the invoice.
 export const discrepancyStatusEnum = pgEnum("discrepancy_status", [
   "open",
@@ -1207,7 +1228,9 @@ export const stockCountItems = pgTable(
 
 // Units moved between locations (Almacén → Tienda). Lots travel with them,
 // soonest expiry first.
-export const stockTransfers = pgTable("stock_transfers", {
+export const stockTransfers = pgTable(
+  "stock_transfers",
+  {
   id: integer("id_transfer").primaryKey().generatedByDefaultAsIdentity(),
   uuid: uuid("uuid").notNull().unique().defaultRandom(),
   fromLocationId: integer("id_from_location")
@@ -1221,18 +1244,104 @@ export const stockTransfers = pgTable("stock_transfers", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+  // Older transfers moved the units at once: they count as received.
+  status: transferStatusEnum("status").notNull().default("received"),
+  receivedBy: integer("id_received_by").references(() => users.id),
+  receivedAt: timestamp("received_at", { withTimezone: true }),
+  receiveNote: text("receive_note"),
+},
+(table) => [index("stock_transfers_status_idx").on(table.status)],
+);
 
-export const stockTransferItems = pgTable("stock_transfer_items", {
-  id: integer("id_transfer_item").primaryKey().generatedByDefaultAsIdentity(),
-  transferId: integer("id_transfer")
+export const stockTransferItems = pgTable(
+  "stock_transfer_items",
+  {
+    id: integer("id_transfer_item").primaryKey().generatedByDefaultAsIdentity(),
+    transferId: integer("id_transfer")
+      .notNull()
+      .references(() => stockTransfers.id, { onDelete: "cascade" }),
+    productId: integer("id_product")
+      .notNull()
+      .references(() => products.id),
+    // Dispatched from the Almacén.
+    units: integer("units").notNull(),
+    captureSource: captureSourceEnum("capture_source"),
+    // What the cashier counted; null while in transit.
+    receivedUnits: integer("received_units"),
+    shortageReason: transferShortageReasonEnum("shortage_reason"),
+    shortageStatus: transferShortageStatusEnum("shortage_status"),
+    resolvedBy: integer("id_resolved_by").references(() => users.id),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (table) => [
+    check(
+      "stock_transfer_items_received_valid",
+      sql`${table.receivedUnits} is null or (${table.receivedUnits} >= 0 and ${table.receivedUnits} <= ${table.units})`,
+    ),
+  ],
+);
+
+// The admin asks the Almacén for what the kiosk (or a machine) needs; the
+// warehouse keeper dispatches it as a transfer, which links back here.
+export const transferRequestStatusEnum = pgEnum("transfer_request_status", [
+  "pending",
+  "dispatched",
+  "cancelled",
+]);
+
+// How soon the kiosk needs it: the Almacén prepares high ones first.
+export const transferRequestPriorityEnum = pgEnum("transfer_request_priority", [
+  "high",
+  "medium",
+  "low",
+]);
+
+export const transferRequests = pgTable(
+  "transfer_requests",
+  {
+    id: integer("id_transfer_request").primaryKey().generatedByDefaultAsIdentity(),
+    toLocationId: integer("id_to_location")
+      .notNull()
+      .references(() => locations.id),
+    note: text("note"),
+    status: transferRequestStatusEnum("status").notNull().default("pending"),
+    priority: transferRequestPriorityEnum("priority").notNull().default("medium"),
+    requestedBy: integer("id_requested_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    // The transfer that fulfilled it (one request, one dispatch).
+    transferId: integer("id_transfer")
+      .unique()
+      .references(() => stockTransfers.id),
+    closedBy: integer("id_closed_by").references(() => users.id),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (table) => [index("transfer_requests_status_idx").on(table.status)],
+);
+
+export const transferRequestItems = pgTable(
+  "transfer_request_items",
+  {
+    id: integer("id_transfer_request_item").primaryKey().generatedByDefaultAsIdentity(),
+    requestId: integer("id_transfer_request")
+      .notNull()
+      .references(() => transferRequests.id, { onDelete: "cascade" }),
+    productId: integer("id_product")
+      .notNull()
+      .references(() => products.id),
+    units: integer("units").notNull(),
+  },
+  (table) => [check("transfer_request_items_units_positive", sql`${table.units} > 0`)],
+);
+
+// Dated lots that left the Almacén with an item, waiting to enter the
+// destination when the cashier receives it.
+export const stockTransferLots = pgTable("stock_transfer_lots", {
+  id: integer("id_transfer_lot").primaryKey().generatedByDefaultAsIdentity(),
+  transferItemId: integer("id_transfer_item")
     .notNull()
-    .references(() => stockTransfers.id, { onDelete: "cascade" }),
-  productId: integer("id_product")
-    .notNull()
-    .references(() => products.id),
-  units: integer("units").notNull(),
-  captureSource: captureSourceEnum("capture_source"),
+    .references(() => stockTransferItems.id, { onDelete: "cascade" }),
+  expiresAt: date("expires_at").notNull(),
+  quantity: integer("quantity").notNull(),
 });
 
 // Denormalized sum of stock_movements per product and location, updated in
@@ -1514,6 +1623,14 @@ export const saleDocumentNotesRelations = relations(saleDocumentNotes, ({ one })
 // Telegram notices already sent, so each one goes out once per change of
 // state: "stock:<product>:<location>" (low, critical, out) or "lot:<id>"
 // (soon, expired). A key is deleted when the problem is solved, re-arming it.
+// The Telegram group's topics the bot created (🚨 Alertas, 📦 Recepciones…):
+// the thread each kind of message goes to.
+export const telegramTopics = pgTable("telegram_topics", {
+  key: text("key").primaryKey(),
+  threadId: integer("thread_id").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const notificationsSent = pgTable(
   "notifications_sent",
   {

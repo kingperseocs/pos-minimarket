@@ -126,7 +126,13 @@ export function WarehouseStockList({
                         )}
                       >
                         <span className="text-xs text-muted-foreground">{displayLocationName(location.name)}</span>
-                        <StockBadge state={state} units={units} label={String(units)} className="mt-0.5" />
+                        <StockBadge
+                          state={state}
+                          units={units}
+                          label={`${units} und`}
+                          variant="flat"
+                          className="mt-0.5"
+                        />
                       </div>
                     );
                   })}

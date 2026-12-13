@@ -13,7 +13,6 @@ import {
 } from "@/application/use-cases/e-invoicing/manage-document";
 import {
   type Actor,
-  canActOn,
   canVoid,
   issueCreditNote,
   issueDebitNote,
@@ -32,16 +31,16 @@ import { runDataAction } from "./action-result";
 
 const requireAdmin = () => requirePermission("manage");
 
-// Cashier or admin: a cashier only acts on the sales they charged (checked
-// in each use case with the actor).
+// Cashier or admin: both see and act on every sale of the store (annul,
+// notes); fixing documents with SUNAT stays the admin's (requireAdmin).
 async function requireActor(): Promise<Actor> {
   const user = await requirePermission("sell");
   return { id: user.id, isAdmin: can(user.role, "manage") };
 }
 
-async function ownedDocument(id: number, actor: Actor) {
+async function findDocument(id: number) {
   const doc = await eInvoicingNotesDeps.documents.findById(idSchema.parse(id));
-  if (!doc || !canActOn(doc, actor)) throw new ValidationError("El comprobante no existe.");
+  if (!doc) throw new ValidationError("El comprobante no existe.");
   return doc;
 }
 
@@ -61,8 +60,8 @@ const customerSchema = z
 
 export async function refreshDocument(id: number) {
   return runDataAction(async () => {
-    const actor = await requireActor();
-    await ownedDocument(id, actor);
+    await requireActor();
+    await findDocument(id);
     const doc = await refreshDocumentStatus(eInvoicingDeps, idSchema.parse(id));
     await refreshDocumentNotes(eInvoicingNotesDeps, doc.id);
     revalidateDocuments();
@@ -169,12 +168,12 @@ export interface DocumentDetail {
   notes: { id: number; kind: string; number: string | null; reasonText: string; motorStatus: string | null }[];
 }
 
-// What the document modal shows (the cashier's own sales, or any for the
-// admin).
+// What the document modal shows (any sale of the store; the fixing tools
+// only for the admin).
 export async function getDocumentDetail(id: number) {
   return runDataAction<DocumentDetail>(async () => {
     const actor = await requireActor();
-    const doc = await ownedDocument(id, actor);
+    const doc = await findDocument(id);
     const notes = await eInvoicingNotesDeps.notes.listByDocument(doc.id);
     const cancelled = doc.status === "voided" || doc.motorStatus === "ANULADO" || doc.cancelledByNote;
     const voidPending = !cancelled && notes.some((n) => n.kind === "void" && n.motorStatus !== "RECHAZADO");

@@ -5,6 +5,7 @@ import { AttendanceGate } from "@/components/attendance/attendance-gate";
 import { AttendanceProvider } from "@/components/attendance/attendance-provider";
 import { initialAttendance } from "@/components/attendance/initial-state";
 import { AppFooter } from "@/components/layout/app-footer";
+import { LiveRefresh } from "@/components/layout/live-refresh";
 import { AreaLinks } from "@/components/layout/area-links";
 import { FireModeToggle } from "@/components/layout/fire-mode-toggle";
 import { LogoutButton } from "@/components/layout/logout-button";
@@ -52,6 +53,8 @@ export default async function WarehouseLayout({
           <main className="mx-auto w-full max-w-6xl flex-1 p-4">
             <AttendanceGate>{children}</AttendanceGate>
           </main>
+          {/* Refreshes the screen the moment a transfer or request changes. */}
+          <LiveRefresh />
           <AppFooter />
         </div>
       </AttendanceProvider>

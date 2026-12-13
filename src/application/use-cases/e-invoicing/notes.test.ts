@@ -120,9 +120,10 @@ describe("issueDebitNote", () => {
 });
 
 describe("who may act", () => {
-  it("a cashier only on the sales they charged", async () => {
-    const { deps } = fakes(doc());
-    await assert.rejects(voidDocument(deps, 7, "ERROR EN LA VENTA", { id: 5, isAdmin: false }), /tú cobraste/);
-    await voidDocument(deps, 7, "ERROR EN LA VENTA", { id: 2, isAdmin: false });
+  it("any cashier, also on a sale another one charged", async () => {
+    const { deps, created } = fakes(doc());
+    // Charged by cashier 2, annulled by cashier 5: it stays on cashier 5's name.
+    await voidDocument(deps, 7, "ERROR EN LA VENTA", { id: 5, isAdmin: false });
+    assert.equal(created[0].createdBy, 5);
   });
 });

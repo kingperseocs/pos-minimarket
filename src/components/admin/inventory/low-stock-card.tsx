@@ -3,10 +3,12 @@ import Link from "next/link";
 import { StockBadge } from "@/components/stock-state";
 import type { StockAlert } from "@/domain/services/stock-alert";
 import { StockLegend } from "@/components/stock-legend";
+import { QuickRestock, type RestockData } from "./quick-restock";
 
-// Dashboard: "Se están acabando: N en Tienda · M en Almacén", the first
-// few of each and the way to the filtered inventory.
-export function LowStockCard({ alerts }: { alerts: StockAlert[] }) {
+// Dashboard: "Se están acabando: N en Corpac-Hco · M en Almacén-Home". What
+// runs out at Corpac-Hco is asked of the Almacén right here; what runs out
+// at the Almacén goes to the supplier.
+export function LowStockCard({ alerts, restock }: { alerts: StockAlert[]; restock?: RestockData }) {
   if (alerts.length === 0) return null;
   const store = alerts.filter((a) => a.place === "store");
   const warehouse = alerts.filter((a) => a.place === "warehouse");
@@ -30,7 +32,11 @@ export function LowStockCard({ alerts }: { alerts: StockAlert[] }) {
         </Link>
       </div>
       <div className="mt-3 grid gap-4 md:grid-cols-2">
-        <Column icon={StoreIcon} title="Trasladar a Corpac-Hco" alerts={store} />
+        {restock && restock.items.length > 0 ? (
+          <QuickRestock data={restock} max={5} />
+        ) : (
+          <Column icon={StoreIcon} title="Reponer en Corpac-Hco" alerts={store} />
+        )}
         <Column icon={TruckIcon} title="Pedir al proveedor" alerts={warehouse} />
       </div>
     </section>

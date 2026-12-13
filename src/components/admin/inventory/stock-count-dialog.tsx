@@ -5,13 +5,10 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { countStock } from "@/actions/inventory";
 import { Button } from "@/components/ui/button";
+import { ClipboardCheckIcon } from "lucide-react";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   DialogTrigger,
   type DialogHandle,
 } from "@/components/ui/dialog";
@@ -27,7 +24,13 @@ import {
 import type { LocationKind, StockLot } from "@/domain/entities/inventory";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { cn } from "@/lib/utils";
-import { DraftControls, toastCleared } from "../form-dialog";
+import {
+  FORM_DIALOG_CONTENT,
+  FormDialogBody,
+  FormDialogFooter,
+  FormDialogHeader,
+  toastCleared,
+} from "../form-dialog";
 import {
   type LotLine,
   LotLinesField,
@@ -160,12 +163,12 @@ export function StockCountDialog({
       handle={handle}
     >
       {trigger && <DialogTrigger render={trigger} />}
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Contar stock</DialogTitle>
-          <DialogDescription>{productName}</DialogDescription>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      {/* Wide enough for the lots table; header and footer stay put and only
+          the body scrolls, so "Registrar conteo" is always in sight. */}
+      <DialogContent className={cn(FORM_DIALOG_CONTENT, tracksExpiry ? "sm:max-w-2xl" : "sm:max-w-md")}>
+        <FormDialogHeader icon={ClipboardCheckIcon} title="Contar stock" description={productName} />
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <FormDialogBody>
           <div className="flex flex-col gap-2">
             <Label htmlFor="location" required>Ubicación</Label>
             <Select
@@ -255,17 +258,16 @@ export function StockCountDialog({
             </div>
           )}
 
-          <DialogFooter>
-            <DraftControls
-              onClear={handleClear}
-              clearDisabled={isPending}
-              draftStatus={draft.status}
-              className="sm:mr-auto"
-            />
+          </FormDialogBody>
+          <FormDialogFooter
+            onClear={handleClear}
+            clearDisabled={isPending}
+            draftStatus={draft.status}
+          >
             <Button type="submit" disabled={isPending || !locationId}>
               {isPending ? "Guardando..." : "Registrar conteo"}
             </Button>
-          </DialogFooter>
+          </FormDialogFooter>
         </form>
       </DialogContent>
     </Dialog>

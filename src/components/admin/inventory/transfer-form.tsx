@@ -6,6 +6,16 @@ import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { transferStock } from "@/actions/inventory";
 import { DraftControls, toastCleared } from "@/components/admin/form-dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -18,6 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { QuantityText } from "@/components/quantity-text";
 import { QuantityStepper } from "@/components/scanner/quantity-stepper";
 import { ScanHint, useScanFlash } from "@/components/scanner/scanner-status";
 import { buildBarcodeIndex } from "@/domain/services/barcode-scan";
@@ -28,6 +39,11 @@ import { displayLocationName } from "@/domain/services/location-display";
 import { transferSentences } from "@/domain/services/packaging-description";
 import { cn } from "@/lib/utils";
 import type { LocationKind } from "@/domain/entities/inventory";
+import {
+  TRANSFER_REQUEST_PRIORITY_ICONS,
+  TRANSFER_REQUEST_PRIORITY_LABELS,
+  type TransferRequest,
+} from "@/domain/entities/receiving";
 import { LOCATION_KIND_LABELS } from "@/domain/entities/inventory";
 
 export type TransferProductOption = {
@@ -38,6 +54,8 @@ export type TransferProductOption = {
   // Units already at each point of sale, by location id.
   atPoint: Record<number, number>;
   barcode: string | null;
+  // Its effective minimum (for "sugerir lo que se está acabando").
+  minStock?: number;
   presentations: {
     id: number;
     name: string;
@@ -91,9 +109,10 @@ function smallestPack(product: TransferProductOption | undefined) {
 // vending machine.
 export function TransferForm({
   products,
-  destinations,
+  destinations: allDestinations,
   initialDestinationId,
   doneHref,
+  request,
 }: {
   products: TransferProductOption[];
   destinations: TransferDestination[];
@@ -101,10 +120,35 @@ export function TransferForm({
   initialDestinationId?: number;
   // Where to go once saved (admin history or the warehouse home).
   doneHref: string;
+  // The admin's request being prepared: its quantities come in, its
+  // destination is fixed and the transfer closes it.
+  request?: TransferRequest;
 }) {
   const router = useRouter();
+  const destinations = request
+    ? allDestinations.filter((d) => d.id === request.toLocationId)
+    : allDestinations;
+  const requestForm = (): FormState => ({
+    note: "",
+    lines:
+      request?.lines
+        .map((line) => {
+          const product = products.find((p) => p.id === line.productId);
+          if (!product) return null;
+          return {
+            ...newLine(),
+            productId: String(line.productId),
+            quantity: String(Math.min(line.units, product.available)),
+          };
+        })
+        .filter((line): line is Line => line !== null) ?? [],
+  });
+  // Asked for but with nothing in the Almacén: can't be sent.
+  const unavailable =
+    request?.lines.filter((line) => !products.some((p) => p.id === line.productId)) ?? [];
   const [destinationId, setDestinationId] = useState<number | null>(
     () =>
+      request?.toLocationId ??
       destinations.find((d) => d.id === initialDestinationId)?.id ??
       destinations.find((d) => d.kind === "store")?.id ??
       destinations[0]?.id ??
@@ -114,15 +158,18 @@ export function TransferForm({
   // Shown with the store's own names (Corpac-Hco); a machine keeps its name.
   const toName = destination ? displayLocationName(destination.name) : "el punto de venta";
   const [isPending, startTransition] = useTransition();
-  const [lines, setLines] = useState<Line[]>([newLine()]);
+  const [lines, setLines] = useState<Line[]>(() => {
+    const prefilled = request ? requestForm().lines : [];
+    return prefilled.length > 0 ? prefilled : [newLine()];
+  });
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   // A transfer being prepared survives leaving the page or reloading it.
   const draft = useFormDraft<FormState>({
-    key: "transfer:new",
+    key: request ? `transfer:request:${request.id}` : "transfer:new",
     values: { note, lines },
-    baseline: blankForm(),
+    baseline: request ? requestForm() : blankForm(),
     enabled: true,
     onRestore: applyForm,
   });
@@ -223,16 +270,40 @@ export function TransferForm({
     );
   });
 
+  const [confirming, setConfirming] = useState(false);
+  // What the confirmation shows: each product with its units.
+  const summary = lines
+    .map((line) => {
+      const product = products.find((p) => String(p.id) === line.productId);
+      if (!product) return null;
+      const pack = product.presentations.find((p) => String(p.id) === line.presentation);
+      return { name: product.name, units: (Number(line.quantity) || 0) * (pack?.unitsTotal ?? 1) };
+    })
+    .filter((line): line is { name: string; units: number } => line !== null && line.units > 0);
+  const summaryUnits = summary.reduce((sum, line) => sum + line.units, 0);
+
+  // First "¿Seguro?": moving stock is done once and the kiosk counts it.
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
+    if (!destination) {
+      setError("Elige a dónde llevas los productos");
+      return;
+    }
+    if (summary.length === 0) {
+      setError("Agrega al menos un producto con su cantidad");
+      return;
+    }
+    setConfirming(true);
+  }
+
+  function transfer() {
+    setConfirming(false);
     startTransition(async () => {
-      if (!destination) {
-        setError("Elige a dónde llevas los productos");
-        return;
-      }
+      if (!destination) return;
       const result = await transferStock({
         toLocationId: destination.id,
+        requestId: request?.id ?? null,
         note,
         lines: lines.map((line) => ({
           productId: line.productId,
@@ -247,7 +318,7 @@ export function TransferForm({
       }
       toast.success(
         destination.kind === "store"
-          ? `Traslado #${result.data.id} listo: ya se puede vender en caja`
+          ? `Traslado #${result.data.id} en camino: la caja lo confirmará al recibirlo`
           : `Traslado #${result.data.id} listo: quedó registrado en ${displayLocationName(destination.name)}`,
       );
       draft.clear();
@@ -262,6 +333,28 @@ export function TransferForm({
         value={destinationId}
         onChange={setDestinationId}
       />
+
+      {request && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
+          <p className="font-semibold">
+            📝 Preparando el pedido #{request.id}
+            {request.requestedByName && ` de ${request.requestedByName}`} ·{" "}
+            {TRANSFER_REQUEST_PRIORITY_ICONS[request.priority]} Prioridad{" "}
+            {TRANSFER_REQUEST_PRIORITY_LABELS[request.priority].toLowerCase()}
+          </p>
+          <p className="text-muted-foreground">
+            Ya están las cantidades pedidas en unidades. Si no alcanza, envía lo que haya: el
+            administrador verá la diferencia.
+          </p>
+          {request.note && <p className="mt-1">📝 {request.note}</p>}
+          {unavailable.length > 0 && (
+            <p className="mt-1 text-amber-800 dark:text-amber-300">
+              Sin stock en Almacén-Home:{" "}
+              {unavailable.map((l) => `${l.productName} (pedido ${l.units})`).join(", ")}.
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-col gap-3">
         <ScanHint lastScanAt={lastScanAt} flash={feedback.flash}>
@@ -316,7 +409,8 @@ export function TransferForm({
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon-sm"
+                    size="icon"
+                    className="size-9 shrink-0 rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200 hover:text-rose-800 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25"
                     aria-label={`Quitar producto ${index + 1}`}
                     disabled={lines.length === 1}
                     onClick={() => setLines((prev) => prev.filter((l) => l.key !== line.key))}
@@ -369,6 +463,7 @@ export function TransferForm({
                 </div>
                 {product && units > 0 && (
                   <TransferSummary
+                    packNames={product.presentations.map((p) => p.name)}
                     {...transferSentences({
                       quantity: Number(line.quantity) || 0,
                       pack,
@@ -419,13 +514,40 @@ export function TransferForm({
           {isPending ? "Trasladando..." : `Trasladar a ${destination ? displayLocationName(destination.name) : "un punto"}`}
         </Button>
       </div>
+
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Trasladar a {toName}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {summary.length} {summary.length === 1 ? "producto" : "productos"} · {summaryUnits}{" "}
+              {summaryUnits === 1 ? "und" : "unds"}. Revisa que sea lo que llevas: el stock sale de
+              Almacén-Home ahora.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <ul className="max-h-48 overflow-y-auto rounded-lg border text-sm">
+            {summary.map((line, index) => (
+              <li key={index} className="flex justify-between gap-3 border-b px-3 py-1.5 last:border-0">
+                <span className="min-w-0 break-words">{line.name}</span>
+                <span className="shrink-0 font-semibold tabular-nums">
+                  {line.units} {line.units === 1 ? "und" : "unds"}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <AlertDialogFooter>
+            <AlertDialogCancel>No, volver a verificar</AlertDialogCancel>
+            <AlertDialogAction onClick={transfer}>Sí, trasladar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </form>
   );
 }
 
 // "¿A dónde lo llevas?": one card per active point of sale, cover photo,
 // name and type. Radio semantics so the keyboard and screen readers work.
-function DestinationPicker({
+export function DestinationPicker({
   destinations,
   value,
   onChange,
@@ -498,17 +620,31 @@ function TransferSummary({
   warehouse,
   store,
   tooMany,
+  packNames,
 }: {
   carry: string;
   warehouse: string;
   store: string;
   tooMany: boolean;
+  // To stress the pack words ("Caja", "Paquetes") in the sentences.
+  packNames: string[];
 }) {
   return (
     <ul className="flex flex-col gap-1.5 rounded-lg border bg-muted/30 p-3 text-sm">
-      <li className="font-medium">{carry}</li>
-      <li className={cn("text-muted-foreground", tooMany && "font-medium text-destructive")}>{warehouse}</li>
-      <li className="text-muted-foreground">{store}</li>
+      <li>
+        <QuantityText text={carry} packNames={packNames} />
+      </li>
+      <li
+        className={cn(
+          "text-muted-foreground",
+          tooMany && "font-medium text-destructive [&_strong]:text-destructive",
+        )}
+      >
+        <QuantityText text={warehouse} packNames={packNames} />
+      </li>
+      <li className="text-muted-foreground">
+        <QuantityText text={store} packNames={packNames} />
+      </li>
     </ul>
   );
 }

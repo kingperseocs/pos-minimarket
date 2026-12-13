@@ -36,14 +36,14 @@ const STEPS: { title: string; body: string; href?: Route; link?: string }[] = [
     link: "Ingresos",
   },
   {
-    title: "6. Conteo",
+    title: "6. CheckList",
     body: "Almacén-Home cuenta a diario lo que el sistema le sugiere; tú apruebas las diferencias.",
     href: "/admin/inventory/conteos",
-    link: "Conteos",
+    link: "CheckList",
   },
   {
     title: "7. Traslado a Corpac-Hco",
-    body: "Pasa los paquetes de Almacén-Home a Corpac-Hco; se convierten en unidades para vender en caja. Los colores te avisan cuándo trasladar y cuándo pedir.",
+    body: "Pasa los paquetes de Almacén-Home a Corpac-Hco; la caja cuenta lo que llegó y lo confirma; recién ahí se vende. Si falta algo, te avisa por Telegram. Los colores te avisan cuándo trasladar y cuándo pedir.",
     href: "/admin/inventory/traslados/nuevo",
     link: "Trasladar",
   },

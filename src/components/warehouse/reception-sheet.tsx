@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { receiveShipment } from "@/actions/inventory";
 import { InvoicePhotoField } from "@/components/admin/inventory/invoice-photo-field";
 import { ProductImagePlaceholder } from "@/components/pos/product-image-placeholder";
+import { QuantityText } from "@/components/quantity-text";
 import { QuantityStepper } from "@/components/scanner/quantity-stepper";
 import {
   AlertDialog,
@@ -329,21 +330,15 @@ function LineRow({
             {pack?.supplierCode && <span className="font-mono"> · Cód. {pack.supplierCode}</span>}
           </div>
         </div>
-        {line.counted > 0 ? (
-          <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-            <CheckCircle2Icon className="size-4" />
-            Listo
-          </span>
-        ) : (
-          <span className="shrink-0 text-xs text-muted-foreground">Sin contar</span>
-        )}
         {onRemove && (
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             aria-label={`Quitar ${product?.name ?? "producto"}`}
+            title="Quitar de la recepción"
             onClick={onRemove}
+            className="size-9 shrink-0 rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200 hover:text-rose-800 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25"
           >
             <XIcon />
           </Button>
@@ -419,26 +414,18 @@ function PackDescription({
 }) {
   const composition = packComposition(pack, packs);
   if (counted === 0 && !composition) return null;
+  const sentence = [
+    counted > 0 &&
+      `Llegaron ${unitsLabel(counted * (pack?.unitsTotal ?? 1))}${pack ? `: ${packCount(counted, pack)}` : ""}${composition ? "." : ""}`,
+    composition && `${composition}${counted === 0 && pack ? ` (${pack.unitsTotal} und)` : ""}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
     <p className="flex items-start gap-2 rounded-lg bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
       <PackageIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
       <span>
-        {counted > 0 && (
-          <>
-            Llegaron{" "}
-            <strong className="font-semibold text-foreground">
-              {unitsLabel(counted * (pack?.unitsTotal ?? 1))}
-            </strong>
-            {pack && `: ${packCount(counted, pack)}`}
-            {composition && ". "}
-          </>
-        )}
-        {composition && (
-          <>
-            {composition}
-            {counted === 0 && pack && ` (${pack.unitsTotal} und)`}.
-          </>
-        )}
+        <QuantityText text={sentence} packNames={packs.map((p) => p.name)} />
       </span>
     </p>
   );

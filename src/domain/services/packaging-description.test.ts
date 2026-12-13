@@ -23,14 +23,14 @@ describe("packaging description", () => {
     assert.equal(pluralPack("Cajón", 3), "Cajones");
     assert.equal(pluralPack("Display", 6), "Displays");
     assert.equal(pluralPack("Caja", 1), "Caja");
-    assert.equal(unitsLabel(1), "1 unidad");
+    assert.equal(unitsLabel(1), "1 und");
     assert.equal(packCount(2, caja), "2 Cajas");
-    assert.equal(packCount(12, null), "12 unidades");
+    assert.equal(packCount(12, null), "12 unds");
   });
 
   it("describes a two-level chain", () => {
-    assert.equal(packComposition(caja, [paquete, caja]), "Cada Caja trae 18 Paquetes de 2 unidades");
-    assert.equal(packComposition(paquete, [paquete, caja]), "Cada Paquete trae 2 unidades");
+    assert.equal(packComposition(caja, [paquete, caja]), "Cada Caja trae 18 Paquetes de 2 unds");
+    assert.equal(packComposition(paquete, [paquete, caja]), "Cada Paquete trae 2 unds");
   });
 
   it("describes three levels", () => {
@@ -41,25 +41,25 @@ describe("packaging description", () => {
     ];
     assert.equal(
       packComposition(packs[2], packs),
-      "Cada Caja trae 6 Displays · cada Display trae 4 Paquetes de 6 unidades",
+      "Cada Caja trae 6 Displays · cada Display trae 4 Paquetes de 6 unds",
     );
   });
 
   it("reads the format from a single-level name when it adds up", () => {
     const single = { id: 5, name: "Caja 18×2", unitsTotal: 36, parentId: null, qtyOfParent: 36 };
-    assert.equal(packComposition(single, [single]), "Cada Caja trae 18 Paquetes de 2 unidades");
+    assert.equal(packComposition(single, [single]), "Cada Caja trae 18 Paquetes de 2 unds");
     const wrong = { ...single, unitsTotal: 40, qtyOfParent: 40 };
-    assert.equal(packComposition(wrong, [wrong]), "Cada Caja trae 40 unidades");
+    assert.equal(packComposition(wrong, [wrong]), "Cada Caja trae 40 unds");
   });
 
   it("falls back to the total without nesting data, and says nothing for units", () => {
-    assert.equal(packComposition({ id: 9, name: "Fardo", unitsTotal: 12 }, []), "Cada Fardo trae 12 unidades");
+    assert.equal(packComposition({ id: 9, name: "Fardo", unitsTotal: 12 }, []), "Cada Fardo trae 12 unds");
     assert.equal(packComposition(null, []), null);
   });
 
   it("stops at a missing parent", () => {
     const orphan = { id: 7, name: "Caja", unitsTotal: 36, parentId: 99, qtyOfParent: 18 };
-    assert.equal(packComposition(orphan, [orphan]), "Cada Caja trae 36 unidades");
+    assert.equal(packComposition(orphan, [orphan]), "Cada Caja trae 36 unds");
   });
 });
 
@@ -68,11 +68,11 @@ describe("transferSentences", () => {
 
   it("tells the transfer in full sentences, the store short of stock included", () => {
     const text = transferSentences({ quantity: 3, pack: paquete, packs, sayIn: paquete, available: 182, inStore: -5 });
-    assert.equal(text.carry, "Llevas 3 Paquetes a Corpac-Hco, o sea 6 unidades. Cada Paquete trae 2 unidades.");
-    assert.equal(text.warehouse, "En Almacén-Home hay 182 unidades; después del traslado quedarán 176 unidades (88 Paquetes).");
+    assert.equal(text.carry, "Llevas 3 Paquetes a Corpac-Hco, es decir 6 unds. Cada Paquete trae 2 unds.");
+    assert.equal(text.warehouse, "En Almacén-Home hay 182 unds (91 Paquetes); después del traslado quedarán 176 unds (88 Paquetes).");
     assert.equal(
       text.store,
-      "Corpac-Hco figura con 5 unidades de menos porque se vendieron sin stock registrado; con este traslado quedará con 1 unidad.",
+      "Corpac-Hco figura con 5 unds de menos porque se vendieron sin stock registrado; con este traslado quedará con 1 und.",
     );
     assert.equal(text.tooMany, false);
   });
@@ -82,15 +82,15 @@ describe("transferSentences", () => {
     assert.equal(text.tooMany, true);
     assert.equal(
       text.warehouse,
-      "En Almacén-Home solo hay 182 unidades (5 Cajas y 2 unidades sueltas): no alcanza para llevar 216 unidades.",
+      "En Almacén-Home solo hay 182 unds (5 Cajas y 2 unds sueltas): no alcanza para llevar 216 unds.",
     );
-    assert.equal(text.store, "En Corpac-Hco hay 3 unidades.");
+    assert.equal(text.store, "En Corpac-Hco hay 3 unds.");
   });
 
   it("handles loose units and an empty store", () => {
     const text = transferSentences({ quantity: 4, pack: null, packs, sayIn: null, available: 10, inStore: 0 });
-    assert.equal(text.carry, "Llevas 4 unidades a Corpac-Hco.");
-    assert.equal(text.store, "Corpac-Hco no tiene unidades de este producto; con este traslado tendrá 4 unidades.");
+    assert.equal(text.carry, "Llevas 4 unds a Corpac-Hco.");
+    assert.equal(text.store, "Corpac-Hco no tiene unidades de este producto; con este traslado tendrá 4 unds.");
     assert.equal(unitsInPacks(1, paquete), null);
   });
 
@@ -104,7 +104,7 @@ describe("transferSentences", () => {
       inStore: 12,
       destination: "Máquina Senati",
     });
-    assert.match(text.carry, /^Llevas 2 Cajas a Máquina Senati, o sea 72 unidades\./);
-    assert.equal(text.store, "En Máquina Senati hay 12 unidades; con este traslado tendrá 84 unidades.");
+    assert.match(text.carry, /^Llevas 2 Cajas a Máquina Senati, es decir 72 unds\./);
+    assert.equal(text.store, "En Máquina Senati hay 12 unds; con este traslado tendrá 84 unds (2 Cajas y 12 unds sueltas).");
   });
 });

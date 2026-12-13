@@ -1,9 +1,13 @@
 import { displayLocationName } from "@/domain/services/location-display";
 import {
   ArrowRightLeftIcon,
+  ClipboardCheckIcon,
+  GaugeIcon,
   PackageOpenIcon,
   PackagePlusIcon,
+  ScaleIcon,
   TriangleAlertIcon,
+  TruckIcon,
   WarehouseIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -27,13 +31,23 @@ import {
   receivingRepository,
 } from "@/infrastructure/repositories";
 
+
+const SECTIONS = [
+  { href: "/admin/inventory/ingresos", label: "Ingresos", icon: TruckIcon },
+  { href: "/admin/inventory/traslados", label: "Traslados", icon: ArrowRightLeftIcon },
+  { href: "/admin/inventory/diferencias", label: "Diferencias", icon: ScaleIcon },
+  { href: "/admin/inventory/conteos", label: "CheckList", icon: ClipboardCheckIcon },
+  { href: "/admin/inventory/niveles", label: "Niveles de stock", icon: GaugeIcon },
+] as const;
+
 async function InventoryContent({ lowOnly }: { lowOnly: boolean }) {
-  const [{ locations, stock }, expiring, gaps, counts, uninvoiced] = await Promise.all([
+  const [{ locations, stock }, expiring, gaps, counts, uninvoiced, inTransit] = await Promise.all([
     getInventoryUseCase(inventoryRepository),
     getExpiringLotsUseCase(inventoryRepository),
     listDiscrepanciesUseCase(receivingRepository),
     listCountItemsUseCase(dailyCountRepository),
     receivingRepository.countPendingInvoices(),
+    receivingRepository.inTransitUnits(),
   ]);
   const openGaps = gaps.filter((g) => g.status === "open").length;
   const pendingCounts = counts.filter((c) => c.status === "pending").length;
@@ -50,26 +64,7 @@ async function InventoryContent({ lowOnly }: { lowOnly: boolean }) {
         description={
           <>
             La mercadería entra a Almacén-Home, pasa a Corpac-Hco y desde ahí se
-            vende.{" "}
-            <Link href="/admin/inventory/ingresos" className="underline">
-              Ingresos
-            </Link>{" "}
-            ·{" "}
-            <Link href="/admin/inventory/traslados" className="underline">
-              Traslados
-            </Link>{" "}
-            ·{" "}
-            <Link href="/admin/inventory/diferencias" className="underline">
-              Diferencias
-            </Link>{" "}
-            ·{" "}
-            <Link href="/admin/inventory/conteos" className="underline">
-              Conteos
-            </Link>{" "}
-            ·{" "}
-            <Link href="/admin/inventory/niveles" className="underline">
-              Niveles de stock
-            </Link>
+            vende.
           </>
         }
         action={
@@ -92,6 +87,16 @@ async function InventoryContent({ lowOnly }: { lowOnly: boolean }) {
           </div>
         }
       />
+
+      {/* The inventory's sections, as buttons (they wrap on a phone). */}
+      <nav aria-label="Secciones de inventario" className="flex flex-wrap gap-2">
+        {SECTIONS.map(({ href, label, icon: Icon }) => (
+          <Button key={href} variant="outline" size="sm" nativeButton={false} render={<Link href={href} />}>
+            <Icon data-icon="inline-start" />
+            {label}
+          </Button>
+        ))}
+      </nav>
 
       {pendingCounts > 0 && (
         <Alert>
@@ -188,7 +193,7 @@ async function InventoryContent({ lowOnly }: { lowOnly: boolean }) {
             todayKey={expiring.todayKey}
           />
           <InventoryTable
-            rows={stock}
+            rows={stock.map((s) => ({ ...s, inTransit: inTransit.get(s.productId) ?? 0 }))}
             locations={locations.map((l) => ({ id: l.id, name: displayLocationName(l.name), kind: l.kind }))}
             initialLowOnly={lowOnly}
           />

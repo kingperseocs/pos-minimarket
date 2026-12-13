@@ -63,7 +63,9 @@ function ExpiryTag({
 
 // Counted units grouped by the expiry date printed on the package: one lot
 // per date found on the shelf ("12 that expire on 05/10, 36 on 20/12").
-// A compact table on wide screens; stacked rows with big buttons on a phone.
+// A compact table when its container is wide; stacked rows with big buttons
+// when it is narrow (a phone or a dialog) — sized by the container, not the
+// screen, so it never overflows a modal.
 export function LotLinesField({
   lines,
   onChange,
@@ -81,7 +83,7 @@ export function LotLinesField({
   }
 
   return (
-    <div className="overflow-hidden rounded-lg border bg-background">
+    <div className="@container overflow-hidden rounded-lg border bg-background">
       <div className="flex items-center gap-2 border-b bg-muted/50 px-3 py-2">
         <CalendarClockIcon className="size-4 text-muted-foreground" aria-hidden />
         <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
@@ -90,7 +92,7 @@ export function LotLinesField({
       </div>
 
       {/* Column titles: only on wide screens, where rows are a table. */}
-      <div className="hidden grid-cols-[2.5rem_9.5rem_1fr_auto_2.75rem] items-center gap-3 border-b px-3 py-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase sm:grid">
+      <div className="hidden grid-cols-[2.5rem_11rem_minmax(0,1fr)_auto_2.75rem] items-center gap-3 border-b px-3 py-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase @xl:grid">
         <span>Lote</span>
         <span className="inline-flex items-center gap-0.5">
           Cantidad
@@ -108,16 +110,16 @@ export function LotLinesField({
         {lines.map((line, index) => (
           <li
             key={line.key}
-            className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 px-3 py-3 sm:grid-cols-[2.5rem_9.5rem_1fr_auto_2.75rem] sm:py-2"
+            className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 px-3 py-3 @xl:grid-cols-[2.5rem_11rem_minmax(0,1fr)_auto_2.75rem] @xl:py-2"
           >
-            <span className="font-mono text-xs font-semibold text-muted-foreground sm:order-none">
+            <span className="font-mono text-xs font-semibold text-muted-foreground @xl:order-none">
               L{String(index + 1).padStart(2, "0")}
             </span>
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              className="size-11 justify-self-end text-muted-foreground sm:order-last sm:size-9"
+              className="size-11 justify-self-end text-muted-foreground @xl:order-last @xl:size-9"
               aria-label={`Quitar lote ${index + 1}`}
               disabled={lines.length === 1}
               onClick={() => onChange(lines.filter((l) => l.key !== line.key))}
@@ -125,8 +127,8 @@ export function LotLinesField({
               <XIcon />
             </Button>
 
-            <div className="col-span-2 flex flex-col gap-1 sm:col-span-1">
-              <span className="inline-flex items-center gap-0.5 text-xs font-medium text-muted-foreground sm:hidden">
+            <div className="col-span-2 flex min-w-0 flex-col gap-1 @xl:col-span-1">
+              <span className="inline-flex items-center gap-0.5 text-xs font-medium text-muted-foreground @xl:hidden">
                 Cantidad
                 <RequiredMark />
               </span>
@@ -139,8 +141,8 @@ export function LotLinesField({
               />
             </div>
 
-            <div className="col-span-2 flex flex-col gap-1 sm:col-span-1">
-              <span className="inline-flex items-center gap-0.5 text-xs font-medium text-muted-foreground sm:hidden">
+            <div className="col-span-2 flex min-w-0 flex-col gap-1 @xl:col-span-1">
+              <span className="inline-flex items-center gap-0.5 text-xs font-medium text-muted-foreground @xl:hidden">
                 Vence el
                 <RequiredMark />
               </span>
@@ -149,12 +151,12 @@ export function LotLinesField({
                 aria-label={`Fecha de vencimiento del lote ${index + 1}`}
                 value={line.expiresAt}
                 onChange={(e) => update(line.key, { expiresAt: e.target.value })}
-                className="h-11 sm:h-9"
+                className="h-11 @xl:h-9"
                 required
               />
             </div>
 
-            <div className="col-span-2 sm:col-span-1">
+            <div className="col-span-2 min-w-0 @xl:col-span-1">
               <ExpiryTag expiresAt={line.expiresAt} today={today} warningDays={warningDays} />
             </div>
           </li>
@@ -166,7 +168,7 @@ export function LotLinesField({
           type="button"
           variant="outline"
           size="sm"
-          className="h-10 sm:h-8"
+          className="h-10 @xl:h-8"
           onClick={() => onChange([...lines, newLotLine()])}
         >
           <PlusIcon data-icon="inline-start" />

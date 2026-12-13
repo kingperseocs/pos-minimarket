@@ -169,6 +169,8 @@ export const invoiceSchema = z.object({
 export const transferSchema = z.object({
   // Point of sale it goes to; old clients send none and mean the kiosk.
   toLocationId: z.preprocess(blankToNull, idSchema.nullable()).optional(),
+  // The admin's request being dispatched, if any.
+  requestId: z.preprocess(blankToNull, idSchema.nullable()).optional(),
   note: z.preprocess(blankToNull, z.string().trim().max(200).nullable()),
   lines: z
     .array(
@@ -181,6 +183,53 @@ export const transferSchema = z.object({
     )
     .min(1, "Agrega al menos un producto")
     .max(100, "Máximo 100 líneas por traslado"),
+});
+
+// The admin asks the Almacén for what a point of sale needs, in units.
+export const transferRequestSchema = z.object({
+  toLocationId: idSchema,
+  priority: z.enum(["high", "medium", "low"], "Elige la prioridad").default("medium"),
+  note: z.preprocess(blankToNull, z.string().trim().max(200).nullable()),
+  lines: z
+    .array(
+      z.object({
+        productId: idSchema,
+        units: z.coerce
+          .number("Escribe cuántas unidades")
+          .int("Escribe un número entero")
+          .min(1, "Pide al menos 1 unidad")
+          .max(100_000, "Es demasiado"),
+      }),
+    )
+    .min(1, "Agrega al menos un producto")
+    .max(100, "Máximo 100 productos por pedido"),
+});
+
+// The admin's decision on units of a transfer that didn't arrive.
+export const resolveTransferShortageSchema = z.object({
+  itemId: idSchema,
+  status: z.enum(["written_off", "found_store", "returned_warehouse"], "Elige qué pasó"),
+  note: z.preprocess(blankToNull, z.string().trim().max(200).nullable()),
+});
+
+// The cashier's count of a transfer that arrived at the kiosk.
+export const receiveTransferSchema = z.object({
+  transferId: idSchema,
+  note: z.preprocess(blankToNull, z.string().trim().max(200).nullable()),
+  lines: z
+    .array(
+      z.object({
+        itemId: idSchema,
+        receivedUnits: z.coerce
+          .number("Escribe cuántas llegaron")
+          .int("Escribe un número entero")
+          .min(0, "No puede ser negativo")
+          .max(1_000_000),
+        reason: z.preprocess(blankToNull, z.enum(["lost", "damaged", "other"]).nullable()),
+      }),
+    )
+    .min(1, "El traslado no tiene productos")
+    .max(100),
 });
 
 export const resolveDiscrepancySchema = z.object({

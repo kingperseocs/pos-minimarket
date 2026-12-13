@@ -20,21 +20,12 @@ export interface NotesDeps {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// Who acts: a cashier may only act on the sales they charged; the admin, on
-// any. (The 7-day annulment rule applies to both.)
+// Who acts: anyone who sells (cashier or admin) may annul or note any sale
+// of the store, whoever charged it; each note keeps who made it. The 7-day
+// annulment rule and SUNAT's acceptance still apply.
 export interface Actor {
   id: number;
   isAdmin: boolean;
-}
-
-export function canActOn(doc: Pick<SaleDocumentListItem, "cashierId">, actor: Actor): boolean {
-  return actor.isAdmin || doc.cashierId === actor.id;
-}
-
-function assertOwner(doc: SaleDocumentListItem, actor: Actor) {
-  if (!canActOn(doc, actor)) {
-    throw new ValidationError("Solo puedes hacerlo con las ventas que tú cobraste.");
-  }
 }
 
 // Only a document SUNAT holds as valid can be annulled or noted.
@@ -72,7 +63,6 @@ export function canVoid(doc: Pick<SaleDocumentListItem, "issuedAt">, now: Date):
 export async function voidDocument(deps: NotesDeps, id: number, reason: string, actor: Actor) {
   const doc = await deps.documents.findById(id);
   assertValid(doc);
-  assertOwner(doc, actor);
   if (!canVoid(doc, (deps.now ?? (() => new Date()))())) {
     throw new ValidationError(
       `Pasaron más de ${VOID_MAX_DAYS} días desde la emisión: ya no se puede anular. Emite una nota de crédito.`,
@@ -118,7 +108,6 @@ export async function issueCreditNote(
 ) {
   const doc = await deps.documents.findById(id);
   assertValid(doc);
-  assertOwner(doc, actor);
   if (!(input.reasonCode in CREDIT_NOTE_REASONS)) throw new ValidationError("Elige un motivo de la lista.");
   if (input.reasonCode === "02" && doc.docType !== "factura") {
     throw new ValidationError("«Error en el RUC» solo aplica a facturas.");
@@ -156,7 +145,6 @@ export async function issueDebitNote(
 ) {
   const doc = await deps.documents.findById(id);
   assertValid(doc);
-  assertOwner(doc, actor);
   if (!(input.reasonCode in DEBIT_NOTE_REASONS)) throw new ValidationError("Elige un motivo de la lista.");
   if (!Number.isFinite(input.amount) || input.amount <= 0 || input.amount > 99999) {
     throw new ValidationError("El monto debe ser mayor a cero.");

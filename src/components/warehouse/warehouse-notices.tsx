@@ -1,5 +1,6 @@
 import { getExpiringLotsUseCase } from "@/application/use-cases/inventory/get-inventory";
 import { listReceiptsUseCase } from "@/application/use-cases/inventory/receive-goods";
+import { listPendingTransferRequestsUseCase } from "@/application/use-cases/inventory/transfer-requests";
 import { expiryInfo } from "@/domain/services/expiry";
 import { storeDateKey } from "@/domain/value-objects/store-time";
 import { inventoryRepository, receivingRepository } from "@/infrastructure/repositories";
@@ -11,9 +12,10 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 // receptions. Each opens its detail on the right; hidden when there's none.
 export async function WarehouseNotices() {
   const today = storeDateKey(new Date());
-  const [expiring, receipts] = await Promise.all([
+  const [expiring, receipts, requests] = await Promise.all([
     getExpiringLotsUseCase(inventoryRepository),
     listReceiptsUseCase(receivingRepository),
+    listPendingTransferRequestsUseCase(receivingRepository),
   ]);
   const expired = expiring.lots.filter(
     (lot) => expiryInfo(lot.expiresAt, expiring.todayKey, lot.warningDays).status === "expired",
@@ -22,10 +24,21 @@ export async function WarehouseNotices() {
   const todays = receipts.filter((r) => storeDateKey(r.receivedAt) === today);
   const waiting = todays.filter((r) => r.invoiceStatus === "pending").length;
 
-  if (expiring.lots.length === 0 && todays.length === 0) return null;
+  if (expiring.lots.length === 0 && todays.length === 0 && requests.length === 0) return null;
 
   return (
     <div className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
+      {requests.length > 0 && (
+        <WarehouseNotice
+          href="/almacen/traslado"
+          tone={requests.some((r) => r.priority === "high") ? "red" : "amber"}
+          icon="requests"
+        >
+          📝 {plural(requests.length, "pedido por preparar", "pedidos por preparar")}
+          {requests.some((r) => r.priority === "high") &&
+            ` · ${requests.filter((r) => r.priority === "high").length} 🔴 alta`}
+        </WarehouseNotice>
+      )}
       {expiring.lots.length > 0 && (
         <WarehouseNotice href="/almacen/por-vencer" tone={expired > 0 ? "red" : "amber"} icon="expiry">
           {[

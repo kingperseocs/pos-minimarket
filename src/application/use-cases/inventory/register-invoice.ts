@@ -162,5 +162,11 @@ export async function registerInvoiceUseCase(
     },
     occurredAt: now,
   });
-  return { id: receipt.id, gaps: result.gaps, total };
+  // gapLines: per product, for the "❗ Diferencias" message.
+  return {
+    id: receipt.id,
+    gaps: result.gaps,
+    total,
+    gapLines: gaps.map((gap) => ({ productId: gap.productId, units: gap.units })),
+  };
 }

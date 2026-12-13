@@ -1,5 +1,6 @@
 import { isPointOfSale } from "@/domain/entities/inventory";
 import { ValidationError } from "@/domain/errors";
+import type { AuditRepository } from "@/domain/repositories/audit-repository";
 import type { InventoryRepository } from "@/domain/repositories/inventory-repository";
 import type { PresentationRepository } from "@/domain/repositories/presentation-repository";
 import type { ReceivingRepository } from "@/domain/repositories/receiving-repository";
@@ -15,6 +16,7 @@ export async function transferStockUseCase(
     receiving: ReceivingRepository;
     inventory: InventoryRepository;
     presentations: PresentationRepository;
+    audit: AuditRepository;
   },
   input: unknown,
   actorId: number,
@@ -66,7 +68,7 @@ export async function transferStockUseCase(
     }
   }
 
-  return repos.receiving.createTransfer({
+  const result = await repos.receiving.createTransfer({
     lines: [...totals].map(([productId, quantity]) => ({
       productId,
       units: quantity,
@@ -77,7 +79,22 @@ export async function transferStockUseCase(
     toLocationId: destination.id,
     note: data.note,
     actorId,
+    requestId: data.requestId ?? null,
   });
+  await repos.audit.record({
+    type: "transfer_dispatched",
+    actorId,
+    payload: {
+      transferId: result.id,
+      requestId: data.requestId ?? null,
+      toLocationId: destination.id,
+      lines: totals.size,
+      units: [...totals.values()].reduce((sum, units) => sum + units, 0),
+      inTransit: result.inTransit,
+    },
+    occurredAt: new Date(),
+  });
+  return result;
 }
 
 export function listTransfersUseCase(repo: ReceivingRepository) {

@@ -39,6 +39,8 @@ export type InventoryRow = {
   minStock: number;
   criticalStock: number;
   lots: StockLot[];
+  // Units left the Almacén on their way to the kiosk, not yet received.
+  inTransit?: number;
 };
 
 // The Tienda and the Almacén are judged against the minimum; machines aren't
@@ -170,6 +172,14 @@ export function InventoryTable({
                   <span className={cn(state && STOCK_TONE[state].text)}>
                     <Quantity value={row.trackStock ? row.byLocation[l.id] : undefined} />
                   </span>
+                  {l.kind === "store" && (row.inTransit ?? 0) > 0 && (
+                    <span
+                      className="block text-xs whitespace-nowrap text-sky-700 dark:text-sky-400"
+                      title="Salieron de Almacén-Home; se suman cuando la caja confirma que llegaron"
+                    >
+                      🚚 +{row.inTransit} en camino
+                    </span>
+                  )}
                 </TableCell>
               );
             })}

@@ -9,7 +9,7 @@ import {
   ANALYTICS_PERIODS,
   type AnalyticsPeriod,
 } from "@/domain/entities/sales-analytics";
-import { formatHourRange, percentOf } from "@/domain/services/sales-insights";
+import { averageTicket, formatHourRange, percentOf } from "@/domain/services/sales-insights";
 import { formatSoles } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { ChartCard, DataTableView, LegendItem } from "./chart-card";
@@ -103,7 +103,9 @@ export function SalesAnalyticsSection({
               tone="emerald"
               value={formatSoles(report.current.revenue)}
               change={report.changes.revenue}
-              hint={`Frente a ${report.previousLabel}`}
+              about="Todo lo que cobraste en caja en este periodo, sumando efectivo, Yape y tarjeta."
+              previousValue={report.previous.orders > 0 ? formatSoles(report.previous.revenue) : null}
+              previousLabel={report.previousLabel}
             />
             <KpiTile
               label="Compras atendidas"
@@ -111,7 +113,9 @@ export function SalesAnalyticsSection({
               tone="sky"
               value={String(report.current.orders)}
               change={report.changes.orders}
-              hint="Cuántas veces cobraste"
+              about="Cuántas veces cobraste: cada cliente que pasó por caja cuenta como una compra, lleve uno o diez productos."
+              previousValue={report.previous.orders > 0 ? String(report.previous.orders) : null}
+              previousLabel={report.previousLabel}
             />
             <KpiTile
               label="Gasto promedio por cliente"
@@ -119,7 +123,11 @@ export function SalesAnalyticsSection({
               tone="violet"
               value={formatSoles(report.averageTicket)}
               change={report.changes.averageTicket}
-              hint="Lo que deja cada compra"
+              about="Cuánto gasta en promedio cada cliente: las ventas divididas entre las compras atendidas."
+              previousValue={
+                report.previous.orders > 0 ? formatSoles(averageTicket(report.previous)) : null
+              }
+              previousLabel={report.previousLabel}
             />
             <KpiTile
               label="Ganancia aproximada"
@@ -127,11 +135,17 @@ export function SalesAnalyticsSection({
               tone="amber"
               value={report.current.profit === null ? "—" : formatSoles(report.current.profit)}
               change={report.changes.profit}
-              hint={
+              about={
                 report.current.profit === null
-                  ? "Registra el precio de compra de tus productos para verla"
-                  : "Ventas menos lo que te costó la mercadería"
+                  ? "Lo que te queda después de pagar la mercadería. Para calcularla, registra el precio de compra de tus productos."
+                  : "Lo que te queda: las ventas menos lo que te costó la mercadería vendida (sin contar alquiler ni sueldos)."
               }
+              previousValue={
+                report.previous.profit !== null && report.previous.orders > 0
+                  ? formatSoles(report.previous.profit)
+                  : null
+              }
+              previousLabel={report.previousLabel}
             />
           </div>
 

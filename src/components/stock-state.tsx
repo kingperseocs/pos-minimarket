@@ -49,20 +49,24 @@ export function StockBadge({
   units,
   className,
   label,
+  variant = "pill",
 }: {
   state: StockState;
   units: number;
   className?: string;
   // Overrides the visible text.
   label?: string;
+  // "flat": a soft rectangle without border (the warehouse's stock cells).
+  variant?: "pill" | "flat";
 }) {
   const Icon = STOCK_ICONS[state];
   const text = label ?? (state === "out" ? STOCK_STATE_LABELS.out : `Quedan ${units}`);
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset tabular-nums",
+        "inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold tabular-nums",
         STOCK_TONE[state].badge,
+        variant === "flat" ? "rounded-md ring-0" : "rounded-full ring-1 ring-inset",
         className,
       )}
       title={`${STOCK_STATE_LABELS[state]}: ${units} ${units === 1 ? "unidad" : "unidades"}`}

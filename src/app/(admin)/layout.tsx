@@ -4,6 +4,7 @@ import { GoalHeaderWidget } from "@/components/goals/goal-header-widget";
 import { AdminSidebar } from "@/components/layout/admin-sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AppFooter } from "@/components/layout/app-footer";
+import { LiveRefresh } from "@/components/layout/live-refresh";
 import { HeaderUserMenu } from "@/components/layout/header-user-menu";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -46,6 +47,8 @@ export default async function AdminLayout({
             <HeaderUserMenu userName={user.name ?? "Administrador"} />
           </header>
           <div className="flex-1 p-4 md:p-6">{children}</div>
+          {/* Refreshes the screen the moment a transfer or request changes. */}
+          <LiveRefresh />
           <AppFooter />
         </SidebarInset>
       </SidebarProvider>

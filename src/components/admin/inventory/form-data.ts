@@ -125,6 +125,7 @@ export async function loadTransferFormData(): Promise<{
       available: s.byLocation[warehouseId],
       atPoint: Object.fromEntries(pointIds.map((id) => [id, s.byLocation[id] ?? 0])),
       barcode: unitCodes.get(s.productId) ?? null,
+      minStock: s.minStock,
       presentations: presentations
         .filter((p) => p.productId === s.productId && p.isActive)
         .map((p) => ({

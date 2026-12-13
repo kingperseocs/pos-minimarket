@@ -146,7 +146,12 @@ export type AuditEventType =
   | "location_created"
   | "location_updated"
   | "location_deactivated"
-  | "location_reactivated";
+  | "location_reactivated"
+  | "transfer_requested"
+  | "transfer_request_cancelled"
+  | "transfer_dispatched"
+  | "transfer_received"
+  | "transfer_shortage_resolved";
 
 export const AUDIT_EVENT_LABELS: Record<AuditEventType, string> = {
   worker_pin_failed: "Clave incorrecta",
@@ -196,6 +201,11 @@ export const AUDIT_EVENT_LABELS: Record<AuditEventType, string> = {
   location_updated: "Ubicación editada",
   location_deactivated: "Ubicación desactivada",
   location_reactivated: "Ubicación reactivada",
+  transfer_requested: "Pedido de traslado creado",
+  transfer_request_cancelled: "Pedido de traslado cancelado",
+  transfer_dispatched: "Traslado despachado",
+  transfer_received: "Traslado recibido en caja",
+  transfer_shortage_resolved: "Faltante de traslado resuelto",
 };
 
 // Everything that happened to a worker's record: who registered, edited,

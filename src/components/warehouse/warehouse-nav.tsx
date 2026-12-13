@@ -6,6 +6,7 @@ import {
   BoxesIcon,
   CalendarClockIcon,
   ClipboardCheckIcon,
+  ClipboardListIcon,
   PackagePlusIcon,
   TruckIcon,
 } from "lucide-react";
@@ -32,8 +33,8 @@ const TILES: { href: Route; title: string; short: string; icon: typeof BoxesIcon
   },
   {
     href: "/almacen/conteo",
-    title: "Conteo del día",
-    short: "Conteo",
+    title: "CheckList del día",
+    short: "CheckList",
     icon: ClipboardCheckIcon,
     color: "bg-amber-500 hover:bg-amber-600",
   },
@@ -41,7 +42,7 @@ const TILES: { href: Route; title: string; short: string; icon: typeof BoxesIcon
 
 // The Almacén's menu: coloured tiles, two per row on a PC (they stay put
 // while the right side changes) and one row of four on a phone.
-export function WarehouseNav() {
+export function WarehouseNav({ pendingRequests = 0 }: { pendingRequests?: number }) {
   const pathname = usePathname();
   const isActive = (href: string) =>
     href === "/almacen" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
@@ -56,13 +57,22 @@ export function WarehouseNav() {
             href={href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-center text-white shadow-sm transition-all lg:min-h-28 lg:gap-2 lg:rounded-2xl lg:p-3",
+              "relative flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-center text-white shadow-sm transition-all lg:min-h-28 lg:gap-2 lg:rounded-2xl lg:p-3",
               color,
               active
                 ? "ring-2 ring-foreground/70 ring-offset-2 ring-offset-background lg:ring-4"
                 : "opacity-90 hover:opacity-100",
             )}
           >
+            {href === "/almacen/traslado" && pendingRequests > 0 && (
+              // The admin's requests waiting to be prepared.
+              <span
+                aria-label={`${pendingRequests} pedidos por preparar`}
+                className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white ring-2 ring-background"
+              >
+                {pendingRequests}
+              </span>
+            )}
             <Icon className="size-5 lg:size-9" strokeWidth={1.75} aria-hidden />
             <span className="text-xs font-semibold leading-tight lg:hidden">{short}</span>
             <span className="hidden text-sm font-semibold leading-tight lg:block">{title}</span>
@@ -73,7 +83,11 @@ export function WarehouseNav() {
   );
 }
 
-const NOTICE_ICONS = { expiry: CalendarClockIcon, receptions: TruckIcon };
+const NOTICE_ICONS = {
+  expiry: CalendarClockIcon,
+  receptions: TruckIcon,
+  requests: ClipboardListIcon,
+};
 
 // A short notice under the menu ("2 lotes vencidos") that opens its detail
 // on the right.

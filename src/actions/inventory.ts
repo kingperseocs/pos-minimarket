@@ -15,9 +15,29 @@ import {
 import { receiveGoodsUseCase } from "@/application/use-cases/inventory/receive-goods";
 import { receiveShipmentUseCase } from "@/application/use-cases/inventory/receive-shipment";
 import { registerInvoiceUseCase } from "@/application/use-cases/inventory/register-invoice";
+import {
+  listIncomingTransfersUseCase,
+  receiveTransferUseCase,
+} from "@/application/use-cases/inventory/receive-transfer";
+import {
+  cancelTransferRequestUseCase,
+  createTransferRequestUseCase,
+  resolveTransferShortageUseCase,
+} from "@/application/use-cases/inventory/transfer-requests";
 import { transferStockUseCase } from "@/application/use-cases/inventory/transfer-stock";
+import { idSchema } from "@/application/validation/id";
+import {
+  transferDispatchedNotice,
+  transferReceivedNotice,
+  transferRequestCancelledNotice,
+  transferRequestedNotice,
+  transferShortageResolvedNotice,
+} from "@/domain/services/transfer-notices";
 import { requirePermission } from "@/infrastructure/auth/guards";
-import { notifyStockChangesLater } from "@/infrastructure/notifications";
+import { receptionGapsNotice, receptionNotice } from "@/domain/services/reception-notices";
+import { notifyStockChangesLater, sendNoticeLater } from "@/infrastructure/notifications";
+import { broadcastChangeLater } from "@/infrastructure/realtime/broadcast";
+import { TRANSFERS_TOPIC } from "@/lib/realtime-topics";
 import {
   auditRepository,
   dailyCountRepository,
@@ -82,7 +102,16 @@ export async function receiveGoods(input: unknown) {
     );
     revalidateStockViews();
     revalidatePath("/admin/audit");
+    notifyReceptionLater(result.id);
     return result;
+  });
+}
+
+// 📦 what arrived, to the group's Recepciones topic.
+function notifyReceptionLater(receiptId: number) {
+  sendNoticeLater("receptions", async () => {
+    const receipt = await receivingRepository.findReceiptForInvoice(receiptId);
+    return receipt ? receptionNotice(receipt) : null;
   });
 }
 
@@ -101,6 +130,7 @@ export async function receiveShipment(input: unknown) {
       actorId,
     );
     revalidateStockViews();
+    notifyReceptionLater(result.id);
     return result;
   });
 }
@@ -132,6 +162,23 @@ export async function registerInvoice(input: unknown) {
     );
     revalidateStockViews();
     revalidatePath("/admin/audit");
+    // ❗ The invoice doesn't match what was counted: the group hears it.
+    if (result.gapLines.length > 0) {
+      sendNoticeLater("receptions", async () => {
+        const [receipt, products] = await Promise.all([
+          receivingRepository.findReceiptForInvoice(result.id),
+          Promise.all(result.gapLines.map((gap) => productRepository.findById(gap.productId))),
+        ]);
+        return receptionGapsNotice({
+          receiptId: result.id,
+          supplierName: receipt?.supplierName ?? null,
+          gaps: result.gapLines.map((gap, i) => ({
+            productName: products[i]?.name ?? `Producto ${gap.productId}`,
+            units: gap.units,
+          })),
+        });
+      });
+    }
     return result;
   });
 }
@@ -144,12 +191,93 @@ export async function transferStock(input: unknown) {
         receiving: receivingRepository,
         inventory: inventoryRepository,
         presentations: presentationRepository,
+        audit: auditRepository,
       },
       input,
       actorId,
     );
+    broadcastChangeLater(TRANSFERS_TOPIC);
     revalidateStockViews();
+    revalidatePath("/admin/audit");
+    // 🚚 on its way (or 📦 delivered to a machine): the admin and the till hear it.
+    sendNoticeLater("transfers", async () => {
+      const [transfer, request] = await Promise.all([
+        receivingRepository.findTransfer(result.id),
+        receivingRepository.findRequestOfTransfer(result.id),
+      ]);
+      return transfer ? transferDispatchedNotice(transfer, request) : null;
+    });
     return result;
+  });
+}
+
+const transferDeps = { receiving: receivingRepository, audit: auditRepository };
+
+// 🧾 The admin closes a shortage of a transfer: lost, found or back home.
+export async function resolveTransferShortage(input: unknown) {
+  return runAction(async () => {
+    const actor = await requirePermission("manage");
+    const result = await resolveTransferShortageUseCase(transferDeps, input, actor.id);
+    broadcastChangeLater(TRANSFERS_TOPIC);
+    revalidateStockViews();
+    revalidatePath("/admin/audit");
+    sendNoticeLater("transfers", async () =>
+      transferShortageResolvedNotice({ ...result, byName: actor.name ?? null }),
+    );
+  });
+}
+
+// 📝 The admin asks the Almacén for what a point of sale needs.
+export async function createTransferRequest(input: unknown) {
+  return runDataAction(async () => {
+    const actorId = await requireAdmin();
+    const request = await createTransferRequestUseCase(
+      { ...transferDeps, inventory: inventoryRepository },
+      input,
+      actorId,
+    );
+    broadcastChangeLater(TRANSFERS_TOPIC);
+    revalidatePath("/admin", "layout");
+    revalidatePath("/almacen", "layout");
+    if (request) sendNoticeLater("transfers", async () => transferRequestedNotice(request));
+    return { id: request?.id ?? 0 };
+  });
+}
+
+export async function cancelTransferRequest(id: unknown) {
+  return runAction(async () => {
+    const actorId = await requireAdmin();
+    const request = await cancelTransferRequestUseCase(transferDeps, idSchema.parse(id), actorId);
+    broadcastChangeLater(TRANSFERS_TOPIC);
+    revalidatePath("/admin", "layout");
+    revalidatePath("/almacen", "layout");
+    if (request) sendNoticeLater("transfers", async () => transferRequestCancelledNotice(request));
+  });
+}
+
+// The cashier checks what arrived at the kiosk: ✅ all good / ⚠️ shortages,
+// straight to the admin on Telegram.
+export async function receiveTransfer(input: unknown) {
+  return runAction(async () => {
+    const actorId = (await requirePermission("sell")).id;
+    const transfer = await receiveTransferUseCase(transferDeps, input, actorId);
+    broadcastChangeLater(TRANSFERS_TOPIC);
+    revalidateStockViews();
+    // With shortages it sounds: someone has to look at it.
+    if (transfer) {
+      sendNoticeLater("transfers", async () => ({
+        html: transferReceivedNotice(transfer),
+        silent: transfer.status === "received",
+      }));
+    }
+  });
+}
+
+// Polled by the till: transfers waiting to be checked.
+export async function listIncomingTransfers() {
+  return runDataAction(async () => {
+    await requirePermission("sell");
+    return listIncomingTransfersUseCase(receivingRepository);
   });
 }
 
