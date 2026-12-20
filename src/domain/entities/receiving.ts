@@ -183,8 +183,8 @@ export interface NewStockTransfer {
   toLocationId: number;
   note: string | null;
   actorId: number;
-  // The admin's request it fulfils, if any (closed in the same transaction).
-  requestId?: number | null;
+  // The requests it fulfils, if any (closed in the same transaction).
+  requestIds?: number[];
 }
 
 // What the admin asks the Almacén to send; the warehouse keeper dispatches
@@ -217,7 +217,12 @@ export const TRANSFER_REQUEST_PRIORITY_ICONS: Record<TransferRequestPriority, st
 export interface TransferRequestLine {
   productId: number;
   productName: string;
+  // The total in units (what the Almacén must have).
   units: number;
+  // How it was asked for ("2 Cajas"); all null = in units.
+  presentationId: number | null;
+  presentationName: string | null;
+  quantity: number | null;
 }
 
 export interface TransferRequest {
@@ -228,6 +233,7 @@ export interface TransferRequest {
   note: string | null;
   status: TransferRequestStatus;
   priority: TransferRequestPriority;
+  requestedById: number | null;
   requestedByName: string | null;
   transferId: number | null;
   lines: TransferRequestLine[];
@@ -237,7 +243,7 @@ export interface NewTransferRequest {
   toLocationId: number;
   note: string | null;
   priority: TransferRequestPriority;
-  lines: { productId: number; units: number }[];
+  lines: { productId: number; units: number; presentationId: number | null; quantity: number | null }[];
   actorId: number;
 }
 
@@ -293,9 +299,9 @@ export interface StockTransfer {
   toName: string;
   note: string | null;
   createdByName: string | null;
-  // The admin's request it fulfilled; null when the Almacén sent it on its own.
-  requestId: number | null;
-  // That request's priority (null without a request).
+  // The requests it fulfilled; empty when the Almacén sent it on its own.
+  requestIds: number[];
+  // Their highest priority (null without a request).
   requestPriority: TransferRequestPriority | null;
   status: TransferStatus;
   receivedAt: Date | null;

@@ -13,10 +13,11 @@ import type { TransferRequestPriority } from "@/domain/entities/receiving";
 import type { RestockItem } from "@/domain/services/transfer-request";
 import { PriorityPicker } from "./priority-picker";
 import { cn } from "@/lib/utils";
+import { safeAction } from "@/lib/safe-action";
 
 export type RestockData = { storeId: number | null; items: RestockItem[] };
 
-function blockText(item: RestockItem) {
+export function blockText(item: RestockItem) {
   switch (item.blocked?.kind) {
     case "no_stock":
       return "Sin stock en Almacén-Home: pídelo al proveedor";
@@ -81,12 +82,12 @@ export function QuickRestock({
   function send() {
     if (data.storeId === null) return;
     startTransition(async () => {
-      const result = await createTransferRequest({
+      const result = await safeAction(() => createTransferRequest({
         toLocationId: data.storeId,
         priority,
         note: null,
-        lines: chosen.map((item) => ({ productId: item.productId, units: rowOf(item).units })),
-      });
+        lines: chosen.map((item) => ({ productId: item.productId, quantity: rowOf(item).units })),
+      }));
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -108,7 +109,7 @@ export function QuickRestock({
           {askable.length > 0 && <span className="text-muted-foreground">({askable.length})</span>}
         </h3>
         <Link
-          href="/admin/inventory/traslados?pedir=1"
+          href="/admin/inventory/traslados/pedido"
           onClick={onDone}
           className="flex items-center gap-1 text-xs text-primary hover:underline"
         >
@@ -214,7 +215,7 @@ const productsText = (n: number) => `${n} ${n === 1 ? "producto" : "productos"}`
 
 // "🚚 4 productos ya van en camino (traslado #7): falta que la caja confirme
 // que llegaron." — one line per transfer, request, or "needs the supplier".
-function waitingGroups(items: RestockItem[]) {
+export function waitingGroups(items: RestockItem[]) {
   const groups = new Map<string, { key: string; text: string; names: string[] }>();
   for (const item of items) {
     const block = item.blocked;

@@ -49,6 +49,7 @@ import {
   paymentInput,
   SupplierPaymentFields,
 } from "./supplier-payment-fields";
+import { safeAction } from "@/lib/safe-action";
 
 export type SupplierCategoryOption = {
   id: number;
@@ -415,8 +416,8 @@ export function SupplierForm({
         ...paymentInput(payment),
       };
       const result = supplier
-        ? await updateSupplier({ id: supplier.id, ...input })
-        : await createSupplier(input);
+        ? await safeAction(() => updateSupplier({ id: supplier.id, ...input }))
+        : await safeAction(() => createSupplier(input));
 
       if (!result.ok) {
         setError(result.error);

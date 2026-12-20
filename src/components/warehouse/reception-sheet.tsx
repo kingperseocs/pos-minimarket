@@ -53,6 +53,7 @@ import {
   type ReceptionCatalog,
   type ReceptionLine,
 } from "./reception-types";
+import { safeAction } from "@/lib/safe-action";
 
 const UNIT = "unit";
 // Products drawn per block in the catalog.
@@ -143,7 +144,7 @@ export function ReceptionSheet({
   function finish() {
     setError(null);
     startTransition(async () => {
-      const result = await receiveShipment({
+      const result = await safeAction(() => receiveShipment({
         supplierId: reception.supplierId,
         note: reception.note,
         invoicePhotoUrl: reception.invoicePhotoUrl,
@@ -154,9 +155,11 @@ export function ReceptionSheet({
           expiresAt: productOf(line)?.tracksExpiry ? line.expiresAt : null,
           captureSource: line.captureSource,
         })),
-      });
+      }));
       if (!result.ok) {
         setError(result.error);
+        // The footer button may be far from the error text: say it there too.
+        toast.error(result.error, { id: "save-failed" });
         return;
       }
       toast.success(`Recepción de ${supplier?.name ?? "proveedor"} registrada`, {

@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { InvoicePhotoField } from "./invoice-photo-field";
+import { safeAction } from "@/lib/safe-action";
 
 // Saves the photo as soon as it is uploaded: there is no form around it.
 function useAttach(receiptId: number, onSaved?: () => void) {
@@ -22,7 +23,7 @@ function useAttach(receiptId: number, onSaved?: () => void) {
   function save(url: string | null) {
     if (!url) return;
     startTransition(async () => {
-      const result = await attachInvoicePhoto({ receiptId, invoicePhotoUrl: url });
+      const result = await safeAction(() => attachInvoicePhoto({ receiptId, invoicePhotoUrl: url }));
       if (!result.ok) {
         toast.error(result.error);
         return;

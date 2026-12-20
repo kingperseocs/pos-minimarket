@@ -29,6 +29,7 @@ import { RowActions } from "./row-actions";
 import { StatusBadge } from "./status-badge";
 import { formatNetContent, type NetUnit } from "@/domain/services/packaging";
 import { StockLegend } from "@/components/stock-legend";
+import { isOfflineError, OFFLINE_ERROR } from "@/lib/safe-action";
 
 type Product = {
   id: number;
@@ -94,8 +95,8 @@ export function ProductTable({
           await reactivateProduct(product.id);
           toast.success(`${product.name} reactivado`);
         }
-      } catch {
-        toast.error("No se pudo actualizar el producto");
+      } catch (error) {
+        toast.error(isOfflineError(error) ? OFFLINE_ERROR : "No se pudo actualizar el producto");
       }
     });
   }

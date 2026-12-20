@@ -33,11 +33,12 @@ import {
   transferRequestedNotice,
   transferShortageResolvedNotice,
 } from "@/domain/services/transfer-notices";
+import { can } from "@/domain/entities/user";
 import { requirePermission } from "@/infrastructure/auth/guards";
 import { receptionGapsNotice, receptionNotice } from "@/domain/services/reception-notices";
 import { notifyStockChangesLater, sendNoticeLater } from "@/infrastructure/notifications";
 import { broadcastChangeLater } from "@/infrastructure/realtime/broadcast";
-import { TRANSFERS_TOPIC } from "@/lib/realtime-topics";
+import { INVENTORY_TOPIC, TRANSFERS_TOPIC } from "@/lib/realtime-topics";
 import {
   auditRepository,
   dailyCountRepository,
@@ -83,6 +84,8 @@ function revalidateStockViews() {
   revalidatePath("/almacen", "layout");
   revalidatePath("/pos");
   notifyStockChangesLater();
+  // Screens open on other devices (the admin's laptop) refresh in ~1 s.
+  broadcastChangeLater(INVENTORY_TOPIC);
 }
 
 // The admin's one-step receipt: what arrived and its invoice together.
@@ -201,11 +204,11 @@ export async function transferStock(input: unknown) {
     revalidatePath("/admin/audit");
     // 🚚 on its way (or 📦 delivered to a machine): the admin and the till hear it.
     sendNoticeLater("transfers", async () => {
-      const [transfer, request] = await Promise.all([
+      const [transfer, requests] = await Promise.all([
         receivingRepository.findTransfer(result.id),
-        receivingRepository.findRequestOfTransfer(result.id),
+        receivingRepository.findRequestsOfTransfer(result.id),
       ]);
-      return transfer ? transferDispatchedNotice(transfer, request) : null;
+      return transfer ? transferDispatchedNotice(transfer, requests) : null;
     });
     return result;
   });
@@ -227,18 +230,25 @@ export async function resolveTransferShortage(input: unknown) {
   });
 }
 
-// 📝 The admin asks the Almacén for what a point of sale needs.
+// Admin or cashier (the till asks for the kiosk only).
+async function requireRequester() {
+  const user = await requirePermission("sell");
+  return { id: user.id, isAdmin: can(user.role, "manage") };
+}
+
+// 📝 The admin or the cashier asks the Almacén for what a point of sale needs.
 export async function createTransferRequest(input: unknown) {
   return runDataAction(async () => {
-    const actorId = await requireAdmin();
+    const actor = await requireRequester();
     const request = await createTransferRequestUseCase(
-      { ...transferDeps, inventory: inventoryRepository },
+      { ...transferDeps, inventory: inventoryRepository, presentations: presentationRepository },
       input,
-      actorId,
+      actor,
     );
     broadcastChangeLater(TRANSFERS_TOPIC);
     revalidatePath("/admin", "layout");
     revalidatePath("/almacen", "layout");
+    revalidatePath("/pos", "layout");
     if (request) sendNoticeLater("transfers", async () => transferRequestedNotice(request));
     return { id: request?.id ?? 0 };
   });
@@ -246,11 +256,12 @@ export async function createTransferRequest(input: unknown) {
 
 export async function cancelTransferRequest(id: unknown) {
   return runAction(async () => {
-    const actorId = await requireAdmin();
-    const request = await cancelTransferRequestUseCase(transferDeps, idSchema.parse(id), actorId);
+    const actor = await requireRequester();
+    const request = await cancelTransferRequestUseCase(transferDeps, idSchema.parse(id), actor);
     broadcastChangeLater(TRANSFERS_TOPIC);
     revalidatePath("/admin", "layout");
     revalidatePath("/almacen", "layout");
+    revalidatePath("/pos", "layout");
     if (request) sendNoticeLater("transfers", async () => transferRequestCancelledNotice(request));
   });
 }

@@ -25,6 +25,7 @@ import { storeDateKey } from "@/domain/value-objects/store-time";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useScanner } from "@/hooks/use-scanner";
 import { cn } from "@/lib/utils";
+import { safeAction } from "@/lib/safe-action";
 
 // none: "No hay ninguno" for products counted by expiry date.
 // source: null until touched; "scan" while only the reader added to it.
@@ -145,7 +146,7 @@ export function DailyCountForm({
   }
 
   const feedback = useScanFlash();
-  const { lastScanAt } = useScanner((code, source) => {
+  function handleCode(code: string, source: CaptureSource) {
     const match = codes.find((c) => c.barcode === code);
     const product =
       match &&
@@ -195,7 +196,9 @@ export function DailyCountForm({
       id: "scan-lots",
       description: "Escribe cuántos hay en cada fecha de vencimiento.",
     });
-  });
+  }
+  // A computer's keyboard: a code typed + Enter with nothing focused.
+  useScanner(handleCode);
 
   if (products.length === 0 && others.length === 0) {
     return (
@@ -228,7 +231,7 @@ export function DailyCountForm({
       return;
     }
     startTransition(async () => {
-      const result = await submitDailyCount({
+      const result = await safeAction(() => submitDailyCount({
         locationId,
         items: toSend.map((p) => {
           const entry = entries[p.productId];
@@ -246,9 +249,11 @@ export function DailyCountForm({
             captureSource,
           };
         }),
-      });
+      }));
       if (!result.ok) {
         setError(result.error);
+        // The footer button may be far from the error text: say it there too.
+        toast.error(result.error, { id: "save-failed" });
         return;
       }
       const { matched, pending } = result.data;
@@ -298,8 +303,8 @@ export function DailyCountForm({
           options={options}
           triggerClassName="h-11"
         />
-        <ScanHint lastScanAt={lastScanAt} flash={feedback.flash}>
-          O dispara el lector: abre el producto y suma solo.
+        <ScanHint flash={feedback.flash} onScan={(code) => handleCode(code, "scan")}>
+          O escanea el código: abre el producto y suma solo.
         </ScanHint>
       </div>
 

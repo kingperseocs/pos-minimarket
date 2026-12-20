@@ -11,6 +11,7 @@ import {
   getDocumentDetail,
   refreshDocument,
   reissueDocument,
+  releaseDocument,
   retryDocumentNow,
   voidDocumentNow,
 } from "@/actions/e-invoicing";
@@ -38,6 +39,7 @@ import {
 } from "@/domain/entities/sale-document";
 import { STORE_TIME_ZONE } from "@/domain/value-objects/store-time";
 import { formatSoles } from "@/lib/money";
+import { isOfflineError, OFFLINE_ERROR, safeAction } from "@/lib/safe-action";
 
 const OUTCOMES = {
   issued: "Comprobante emitido.",
@@ -105,6 +107,18 @@ type Form =
 // The document's actions, opened from its card: view / download / print the
 // PDF, credit and debit notes, XML and CDR, and annul (within 7 days). A
 // cashier only gets here for the sales they charged.
+// What the admin can do about a document in review. Discounts and rounding
+// are declared since D-19 and D-20; gifts and points wait for the accountant.
+function reviewHint(admin: NonNullable<DocumentDetail["admin"]>): string {
+  if (admin.canRelease) return " Ya se puede emitir: el descuento y el redondeo se declaran ante SUNAT.";
+  if (admin.canApprove) return "";
+  const waiting = [
+    admin.reviewReasons.includes("gift") && "regalo de cumpleaños",
+    admin.reviewReasons.includes("redeem") && "canje de puntos",
+  ].filter(Boolean);
+  return waiting.length > 0 ? ` Espera la respuesta del contador sobre: ${waiting.join(" y ")}.` : "";
+}
+
 export function DocumentModal({ documentId, onClose }: { documentId: number | null; onClose: () => void }) {
   const [detail, setDetail] = useState<DocumentDetail | null>(null);
   const [form, setForm] = useState<Form>(null);
@@ -114,7 +128,7 @@ export function DocumentModal({ documentId, onClose }: { documentId: number | nu
   const [isPending, startTransition] = useTransition();
 
   async function load(id: number) {
-    const result = await getDocumentDetail(id);
+    const result = await safeAction(() => getDocumentDetail(id));
     if (result.ok) setDetail(result.data);
     else toast.error(result.error);
   }
@@ -123,7 +137,7 @@ export function DocumentModal({ documentId, onClose }: { documentId: number | nu
     // The modal is keyed by the document: each opening mounts it fresh.
     if (documentId === null) return;
     let alive = true;
-    getDocumentDetail(documentId).then((result) => {
+    safeAction(() => getDocumentDetail(documentId)).then((result) => {
       if (!alive) return;
       if (result.ok) setDetail(result.data);
       else toast.error(result.error);
@@ -138,7 +152,9 @@ export function DocumentModal({ documentId, onClose }: { documentId: number | nu
     try {
       await printDocumentPdf(detail.id, format);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "No se pudo imprimir.");
+      toast.error(
+        isOfflineError(error) ? OFFLINE_ERROR : error instanceof Error ? error.message : "No se pudo imprimir.",
+      );
     }
   }
 
@@ -165,11 +181,13 @@ export function DocumentModal({ documentId, onClose }: { documentId: number | nu
     }
   }
 
-  // Admin: retry, or reissue a rejected one.
-  function adminAction(action: "retry" | "reissue") {
+  // Admin: retry, reissue a rejected one, or emit one held for its discount
+  // or rounding.
+  function adminAction(action: "retry" | "reissue" | "release") {
     if (!detail) return;
     startTransition(async () => {
-      const result = action === "retry" ? await retryDocumentNow(detail.id) : await reissueDocument(detail.id);
+      const run = { retry: retryDocumentNow, reissue: reissueDocument, release: releaseDocument }[action];
+      const result = await safeAction(() => run(detail.id));
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -186,21 +204,21 @@ export function DocumentModal({ documentId, onClose }: { documentId: number | nu
       if (form.kind === "approve") {
         const docType = detail.docType === "factura" ? "6" : "1";
         const filled = customer.number.trim() !== "" || customer.name.trim() !== "";
-        const result = await approveDocument(
+        const result = await safeAction(() => approveDocument(
           detail.id,
           filled ? { docType, number: customer.number, name: customer.name, address: customer.address || null } : null,
-        );
+        ));
         if (!result.ok) return void toast.error(result.error);
         message = OUTCOMES[result.data];
       } else if (form.kind === "void") {
-        const result = await voidDocumentNow(detail.id, text);
+        const result = await safeAction(() => voidDocumentNow(detail.id, text));
         if (!result.ok) return void toast.error(result.error);
         message = "Anulación enviada a SUNAT. Se confirmará en unos minutos.";
       } else {
         const result =
           form.kind === "credit"
-            ? await creditNoteFor(detail.id, { reasonCode: form.code, detail: text })
-            : await debitNoteFor(detail.id, { reasonCode: form.code, detail: text, amount });
+            ? await safeAction(() => creditNoteFor(detail.id, { reasonCode: form.code, detail: text }))
+            : await safeAction(() => debitNoteFor(detail.id, { reasonCode: form.code, detail: text, amount }));
         if (!result.ok) return void toast.error(result.error);
         message = `Nota emitida: ${result.data}`;
       }
@@ -213,7 +231,7 @@ export function DocumentModal({ documentId, onClose }: { documentId: number | nu
   function refresh() {
     if (!detail) return;
     startTransition(async () => {
-      const result = await refreshDocument(detail.id);
+      const result = await safeAction(() => refreshDocument(detail.id));
       if (result.ok) await load(detail.id);
       else toast.error(result.error);
     });
@@ -336,8 +354,7 @@ export function DocumentModal({ documentId, onClose }: { documentId: number | nu
                       <p className="text-amber-800 dark:text-amber-300">
                         En revisión:{" "}
                         {detail.admin.reviewReasons.map((r) => REVIEW_REASON_LABELS[r as ReviewReason]).join(", ")}.
-                        {!detail.admin.canApprove &&
-                          " Se emitirá cuando el contador defina cómo declarar descuentos, regalos, puntos y redondeo."}
+                        {reviewHint(detail.admin)}
                       </p>
                     )}
                     {detail.admin.lastError && <p className="text-red-700 dark:text-red-400">{detail.admin.lastError}</p>}
@@ -350,6 +367,11 @@ export function DocumentModal({ documentId, onClose }: { documentId: number | nu
                       {detail.admin.canReissue && (
                         <Button size="sm" onClick={() => adminAction("reissue")} disabled={isPending}>
                           Emitir de nuevo (SUNAT lo rechazó)
+                        </Button>
+                      )}
+                      {detail.admin.canRelease && (
+                        <Button size="sm" onClick={() => adminAction("release")} disabled={isPending}>
+                          Emitir
                         </Button>
                       )}
                       {detail.admin.canApprove && (

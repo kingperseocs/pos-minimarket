@@ -99,6 +99,8 @@ export interface Category {
   minStock: number;
   // Default "crítico" level of its products; null = half the minimum.
   criticalStock: number | null;
+  // Default counter (mostrador) minimum of its products; null = 1.
+  counterMin: number | null;
   isActive: boolean;
   // When the record was created / last edited (for the Excel reports).
   createdAt?: Date;

@@ -27,6 +27,8 @@ import {
 import { displayLocationName } from "@/domain/services/location-display";
 import { useIsOnline } from "@/hooks/use-online-status";
 import { cn } from "@/lib/utils";
+import { requestIdsText } from "@/domain/services/transfer-request";
+import { safeAction } from "@/lib/safe-action";
 
 const REASONS = Object.keys(TRANSFER_SHORTAGE_REASON_LABELS) as TransferShortageReason[];
 
@@ -52,7 +54,7 @@ export function IncomingTransfers({ initial }: { initial: StockTransfer[] }) {
   }
 
   const refresh = useCallback(async () => {
-    const result = await listIncomingTransfers();
+    const result = await safeAction(() => listIncomingTransfers());
     if (result.ok) setTransfers(result.data);
   }, []);
 
@@ -122,7 +124,7 @@ export function ReceiveCard({
 
   function submit() {
     startTransition(async () => {
-      const result = await receiveTransfer({
+      const result = await safeAction(() => receiveTransfer({
         transferId: transfer.id,
         note,
         lines: parsed.map(({ line, received, count }) => ({
@@ -130,7 +132,7 @@ export function ReceiveCard({
           receivedUnits: received,
           reason: received < line.units ? count.reason : null,
         })),
-      });
+      }));
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -164,9 +166,9 @@ export function ReceiveCard({
             </>
           )}
         </p>
-        {transfer.requestId && transfer.requestPriority && (
+        {transfer.requestIds.length > 0 && transfer.requestPriority && (
           <p className="mt-1 text-xs">
-            📝 <strong>Pedido #{transfer.requestId}</strong> ·{" "}
+            📝 <strong>{requestIdsText(transfer.requestIds)}</strong> ·{" "}
             {TRANSFER_REQUEST_PRIORITY_ICONS[transfer.requestPriority]}{" "}
             <strong>Prioridad {TRANSFER_REQUEST_PRIORITY_LABELS[transfer.requestPriority].toLowerCase()}</strong>
           </p>

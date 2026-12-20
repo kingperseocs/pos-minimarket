@@ -9,6 +9,7 @@ import {
 } from "@/domain/entities/receiving";
 import { cn } from "@/lib/utils";
 import { displayLocationName } from "@/domain/services/location-display";
+import { requestLineText } from "@/domain/services/transfer-request";
 import { STORE_TIME_ZONE } from "@/domain/value-objects/store-time";
 import { CancelRequestButton } from "./cancel-request-button";
 
@@ -67,7 +68,7 @@ export function TransferRequestList({
                   {request.lines.length === 1 ? "producto" : "productos"}, {units} und
                 </p>
                 <p className="mt-1 line-clamp-2 text-xs">
-                  {request.lines.map((l) => `${l.productName} × ${l.units}`).join(" · ")}
+                  {request.lines.map((l) => `${l.productName} × ${requestLineText(l)}`).join(" · ")}
                 </p>
                 {request.note && <p className="mt-1 text-xs text-muted-foreground">📝 {request.note}</p>}
               </div>

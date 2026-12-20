@@ -1,7 +1,8 @@
 import { MotorRejectedError, MotorUnavailableError } from "@/domain/errors";
 import type { EInvoicingGateway } from "@/domain/repositories/e-invoicing-gateway";
 import type { SaleDocumentRepository } from "@/domain/repositories/sale-document-repository";
-import { buildIssueRequest } from "@/domain/services/e-invoice";
+import { buildIssueRequest, motorTotal, totalsMatch } from "@/domain/services/e-invoice";
+import { round2 } from "@/domain/value-objects/money";
 import { storeDateKey } from "@/domain/value-objects/store-time";
 
 export interface IssueDeps {
@@ -38,12 +39,24 @@ export async function issueSaleDocument(deps: IssueDeps, saleUuid: string): Prom
   if (document.docType === "proforma") return "skipped";
   const now = (deps.now ?? (() => new Date()))();
 
+  // The motor computes the total from the lines; if it would not equal what
+  // the customer paid, the document is never sent (a stale review, a sale
+  // from an older till…). It stays with the error for the admin.
+  if (!totalsMatch(context.items, context.saleTotal, context.rounding)) {
+    await deps.documents.markRejected(
+      document.id,
+      `El total del comprobante (S/ ${motorTotal(context.items, context.rounding).toFixed(2)}) no cuadra con lo cobrado (S/ ${round2(context.saleTotal).toFixed(2)}): no se envió a SUNAT.`,
+    );
+    return "rejected";
+  }
+
   const request = buildIssueRequest({
     document,
     items: context.items,
     affectations: context.affectations,
     globalOverride: context.globalOverride,
     cashierName: context.cashierName,
+    rounding: context.rounding,
     saleDay: storeDateKey(context.soldAt),
     today: storeDateKey(now),
   });

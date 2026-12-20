@@ -11,12 +11,16 @@ import { imageStorage } from "@/infrastructure/storage";
 
 // A Route Handler rather than a Server Action: Server Actions cap request
 // bodies at 1 MB by default, and product photos routinely exceed that.
-async function isAdmin() {
-  return (await userWithPermission("manage")) !== null;
+// The admin, and the Almacén registering a new pack from its phone.
+async function canUpload() {
+  return (
+    (await userWithPermission("manage")) !== null ||
+    (await userWithPermission("stock")) !== null
+  );
 }
 
 export async function POST(request: Request) {
-  if (!(await isAdmin())) {
+  if (!(await canUpload())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -56,7 +60,7 @@ export async function POST(request: Request) {
 
 // Discards an upload the admin never saved (replaced it or cancelled).
 export async function DELETE(request: Request) {
-  if (!(await isAdmin())) {
+  if (!(await canUpload())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

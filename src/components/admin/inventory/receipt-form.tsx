@@ -38,7 +38,9 @@ import { buildBarcodeIndex } from "@/domain/services/barcode-scan";
 import type { CaptureSource } from "@/domain/value-objects/capture-source";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useScanner } from "@/hooks/use-scanner";
+import { useQuickProduct } from "@/components/scanner/quick-product-sheet";
 import { InvoicePhotoField } from "./invoice-photo-field";
+import { safeAction } from "@/lib/safe-action";
 
 export type ReceiptProductOption = {
   id: number;
@@ -243,16 +245,20 @@ export function ReceiptForm({
   // The line the last scan went to, highlighted so the count can be checked.
   const [scannedKey, setScannedKey] = useState<string | null>(null);
 
-  // Each trigger on a box adds 1 Caja; on a loose unit, 1 unit.
-  const { lastScanAt } = useScanner((code, source) => {
+  // "Código no registrado": register it here; the scan counts once saved.
+  const quickProduct = useQuickProduct({
+    knownCodes: barcodes,
+    onReady: (code) => handleCode(code, "scan"),
+  });
+  // Each scan of a box adds 1 Caja; of a loose unit, 1 unit.
+  function handleCode(code: string, source: CaptureSource) {
+    if (quickProduct.open) return;
     const target = barcodes.get(code);
     const product = target && products.find((p) => p.id === target.productId);
     if (!target || !product) {
+      // Not in the catalog yet: register it right here, then it counts.
       feedback.fail();
-      toast.error("Código no registrado", {
-        id: "scan-unknown",
-        description: `${code}. Elige el producto de la lista y pide al administrador que registre el código.`,
-      });
+      quickProduct.offer(code);
       return;
     }
     const presentation =
@@ -286,14 +292,16 @@ export function ReceiptForm({
     requestAnimationFrame(() =>
       document.getElementById(`line-${key}`)?.scrollIntoView({ block: "center", behavior: "smooth" }),
     );
-  });
+  }
+  // A computer's keyboard: a code typed + Enter with nothing focused.
+  useScanner(handleCode);
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
     startTransition(async () => {
       if (reception) {
-        const result = await receiveShipment({
+        const result = await safeAction(() => receiveShipment({
           supplierId: supplier === NONE ? null : Number(supplier),
           note,
           invoicePhotoUrl: photoUrl,
@@ -304,9 +312,11 @@ export function ReceiptForm({
             expiresAt: productOf(line)?.tracksExpiry ? line.expiresAt : null,
             captureSource: line.captureSource,
           })),
-        });
+        }));
         if (!result.ok) {
           setError(result.error);
+          // The footer button may be far from the error text: say it there too.
+          toast.error(result.error, { id: "save-failed" });
           return;
         }
         toast.success(`Recepción #${result.data.id} registrada`, {
@@ -317,7 +327,7 @@ export function ReceiptForm({
         router.push(doneHref);
         return;
       }
-      const result = await receiveGoods({
+      const result = await safeAction(() => receiveGoods({
         supplierId: supplier === NONE ? null : Number(supplier),
         docType,
         docNumber: docType === "ninguno" ? null : docNumber,
@@ -333,9 +343,11 @@ export function ReceiptForm({
           expiresAt: productOf(line)?.tracksExpiry ? line.expiresAt : null,
           captureSource: line.captureSource,
         })),
-      });
+      }));
       if (!result.ok) {
         setError(result.error);
+        // The footer button may be far from the error text: say it there too.
+        toast.error(result.error, { id: "save-failed" });
         return;
       }
       toast.success(`Ingreso #${result.data.id} registrado en Almacén-Home`);
@@ -414,9 +426,10 @@ export function ReceiptForm({
 
       <div className="flex flex-col gap-3">
         <h2 className="font-heading font-semibold">Productos que llegaron</h2>
-        <ScanHint lastScanAt={lastScanAt} flash={feedback.flash}>
-          Dispara el lector sobre cada caja: suma 1 por disparo.
+        <ScanHint flash={feedback.flash} onScan={(code) => handleCode(code, "scan")}>
+          Escanea cada caja: suma 1 por lectura. Si el código es nuevo, lo registras ahí mismo.
         </ScanHint>
+        {quickProduct.sheet}
         {products.length === 0 && (
           <p className="text-sm text-muted-foreground">
             Primero registra productos en Productos.

@@ -18,6 +18,7 @@ import { DataTablePagination } from "../data-table-pagination";
 import { RowActions } from "../row-actions";
 import { StatusBadge } from "../status-badge";
 import { PromoDiscountForm } from "./promo-discount-form";
+import { safeAction } from "@/lib/safe-action";
 
 const COLUMNS = [
   ID_COLUMN,
@@ -39,7 +40,7 @@ export function PromoDiscountTable({ discounts }: { discounts: PromoDiscount[] }
 
   function toggle(discount: PromoDiscount) {
     startTransition(async () => {
-      const result = await setPromoDiscountActive(discount.id, !discount.isActive);
+      const result = await safeAction(() => setPromoDiscountActive(discount.id, !discount.isActive));
       if (!result.ok) {
         toast.error(result.error);
         return;

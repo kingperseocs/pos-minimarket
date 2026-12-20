@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type {
   GoodsReceipt,
@@ -26,6 +26,7 @@ import {
   weightedAverageCost,
 } from "@/domain/services/receiving";
 import { checkTransferReceipt, lotsReceived, transferTravels } from "@/domain/services/transfer-receipt";
+import { highestPriority } from "@/domain/services/transfer-request";
 import type {
   ReceiptPaymentUpdate,
   ReceivingRepository,
@@ -629,21 +630,33 @@ export class DrizzleReceivingRepository implements ReceivingRepository {
         );
       if (!destination) throw new ValidationError("Elige un punto de venta activo");
       const toId = destination.id;
-      // Fulfilling the admin's request: locked, so it's dispatched only once.
-      if (data.requestId) {
-        const [request] = await tx
-          .select({ status: transferRequests.status, toLocationId: transferRequests.toLocationId })
+      // Fulfilling requests: all locked (in id order, so two dispatches
+      // never wait on each other), so each is dispatched only once.
+      const requestIds = [...new Set(data.requestIds ?? [])].sort((a, b) => a - b);
+      if (requestIds.length > 0) {
+        const requests = await tx
+          .select({
+            id: transferRequests.id,
+            status: transferRequests.status,
+            toLocationId: transferRequests.toLocationId,
+          })
           .from(transferRequests)
-          .where(eq(transferRequests.id, data.requestId))
+          .where(inArray(transferRequests.id, requestIds))
+          .orderBy(asc(transferRequests.id))
           .for("update");
-        if (!request) throw new ValidationError("El pedido no existe");
-        if (request.status !== "pending") {
-          throw new ValidationError(
-            request.status === "dispatched" ? "Este pedido ya fue despachado" : "Este pedido fue cancelado",
-          );
-        }
-        if (request.toLocationId !== toId) {
-          throw new ValidationError("El pedido es para otro punto de venta");
+        for (const id of requestIds) {
+          const request = requests.find((r) => r.id === id);
+          if (!request) throw new ValidationError(`El pedido #${id} no existe`);
+          if (request.status !== "pending") {
+            throw new ValidationError(
+              request.status === "dispatched"
+                ? `El pedido #${id} ya fue despachado`
+                : `El pedido #${id} fue cancelado`,
+            );
+          }
+          if (request.toLocationId !== toId) {
+            throw new ValidationError(`El pedido #${id} es para otro punto de venta`);
+          }
         }
       }
       // To the kiosk the units travel until the cashier receives them; a
@@ -727,11 +740,11 @@ export class DrizzleReceivingRepository implements ReceivingRepository {
         }
       }
 
-      if (data.requestId) {
+      if (requestIds.length > 0) {
         await tx
           .update(transferRequests)
           .set({ status: "dispatched", transferId: transfer.id, closedBy: data.actorId, closedAt: now })
-          .where(eq(transferRequests.id, data.requestId));
+          .where(inArray(transferRequests.id, requestIds));
       }
 
       return { id: transfer.id, inTransit: travels };
@@ -909,6 +922,14 @@ export class DrizzleReceivingRepository implements ReceivingRepository {
     return selectTransfers(where, limit);
   }
 
+  async pageTransfers(offset: number, limit: number) {
+    const [transfers, [{ total }]] = await Promise.all([
+      selectTransfers(undefined, limit, offset),
+      db.select({ total: sql<number>`count(*)`.mapWith(Number) }).from(stockTransfers),
+    ]);
+    return { transfers, total };
+  }
+
   async createTransferRequest(data: NewTransferRequest) {
     return db.transaction(async (tx) => {
       const [destination] = await tx
@@ -932,7 +953,13 @@ export class DrizzleReceivingRepository implements ReceivingRepository {
         })
         .returning({ id: transferRequests.id });
       await tx.insert(transferRequestItems).values(
-        data.lines.map((line) => ({ requestId: request.id, productId: line.productId, units: line.units })),
+        data.lines.map((line) => ({
+          requestId: request.id,
+          productId: line.productId,
+          units: line.units,
+          presentationId: line.presentationId,
+          quantity: line.quantity,
+        })),
       );
       return { id: request.id };
     });
@@ -952,9 +979,8 @@ export class DrizzleReceivingRepository implements ReceivingRepository {
     return request ?? null;
   }
 
-  async findRequestOfTransfer(transferId: number) {
-    const [request] = await selectTransferRequests(eq(transferRequests.transferId, transferId), 1);
-    return request ?? null;
+  async findRequestsOfTransfer(transferId: number) {
+    return selectTransferRequests(eq(transferRequests.transferId, transferId), 30);
   }
 
   async listTransferRequests(limit: number, status?: TransferRequestStatus[]) {
@@ -1117,6 +1143,7 @@ function toDiscrepancy(
 async function selectTransfers(
   where: ReturnType<typeof eq> | ReturnType<typeof or> | undefined,
   limit: number,
+  offset = 0,
 ): Promise<StockTransfer[]> {
   const fromLocation = alias(locations, "from_location");
   const toLocation = alias(locations, "to_location");
@@ -1128,19 +1155,30 @@ async function selectTransfers(
       toName: toLocation.name,
       createdByName: users.name,
       receivedByName: receiver.name,
-      requestId: transferRequests.id,
-      requestPriority: transferRequests.priority,
     })
     .from(stockTransfers)
     .innerJoin(fromLocation, eq(fromLocation.id, stockTransfers.fromLocationId))
     .innerJoin(toLocation, eq(toLocation.id, stockTransfers.toLocationId))
     .leftJoin(users, eq(users.id, stockTransfers.createdBy))
     .leftJoin(receiver, eq(receiver.id, stockTransfers.receivedBy))
-    .leftJoin(transferRequests, eq(transferRequests.transferId, stockTransfers.id))
     .where(where)
-    .orderBy(desc(stockTransfers.createdAt))
-    .limit(limit);
+    // The id breaks ties, so a page never repeats or skips a transfer.
+    .orderBy(desc(stockTransfers.createdAt), desc(stockTransfers.id))
+    .limit(limit)
+    .offset(offset);
   if (rows.length === 0) return [];
+  const transferIds = rows.map((row) => row.transfer.id);
+
+  // The requests each one closed (several may share one transfer).
+  const closed = await db
+    .select({
+      id: transferRequests.id,
+      transferId: transferRequests.transferId,
+      priority: transferRequests.priority,
+    })
+    .from(transferRequests)
+    .where(inArray(transferRequests.transferId, transferIds))
+    .orderBy(asc(transferRequests.id));
 
   const items = await db
     .select({
@@ -1163,7 +1201,9 @@ async function selectTransfers(
     )
     .orderBy(stockTransferItems.id);
 
-  return rows.map(({ transfer, fromName, toName, createdByName, receivedByName, requestId, requestPriority }) => ({
+  return rows.map(({ transfer, fromName, toName, createdByName, receivedByName }) => {
+    const requests = closed.filter((r) => r.transferId === transfer.id);
+    return {
     id: transfer.id,
     createdAt: transfer.createdAt,
     toLocationId: transfer.toLocationId,
@@ -1171,8 +1211,8 @@ async function selectTransfers(
     toName,
     note: transfer.note,
     createdByName,
-    requestId,
-    requestPriority,
+    requestIds: requests.map((r) => r.id),
+    requestPriority: highestPriority(requests.map((r) => r.priority)),
     status: transfer.status,
     receivedAt: transfer.receivedAt,
     receivedByName,
@@ -1183,7 +1223,8 @@ async function selectTransfers(
         void transferId;
         return line;
       }),
-  }));
+    };
+  });
 }
 
 // Requests with their lines, newest first.
@@ -1210,9 +1251,13 @@ async function selectTransferRequests(
       productId: transferRequestItems.productId,
       productName: products.name,
       units: transferRequestItems.units,
+      presentationId: transferRequestItems.presentationId,
+      presentationName: productPresentations.name,
+      quantity: transferRequestItems.quantity,
     })
     .from(transferRequestItems)
     .innerJoin(products, eq(products.id, transferRequestItems.productId))
+    .leftJoin(productPresentations, eq(productPresentations.id, transferRequestItems.presentationId))
     .where(
       inArray(
         transferRequestItems.requestId,
@@ -1228,10 +1273,18 @@ async function selectTransferRequests(
     note: request.note,
     status: request.status,
     priority: request.priority,
+    requestedById: request.requestedBy,
     requestedByName,
     transferId: request.transferId,
     lines: items
       .filter((item) => item.requestId === request.id)
-      .map(({ productId, productName, units }) => ({ productId, productName, units })),
+      .map(({ productId, productName, units, presentationId, presentationName, quantity }) => ({
+        productId,
+        productName,
+        units,
+        presentationId,
+        presentationName,
+        quantity,
+      })),
   }));
 }

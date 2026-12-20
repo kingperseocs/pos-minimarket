@@ -13,7 +13,7 @@ const transfer = (id: number, createdAt: string): StockTransfer => ({
   toName: "Tienda",
   note: null,
   createdByName: "Luis",
-  requestId: null,
+  requestIds: [],
   requestPriority: null,
   status: "in_transit",
   receivedAt: null,

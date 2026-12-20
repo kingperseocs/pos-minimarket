@@ -20,26 +20,46 @@ export const BOLETA_ANONYMOUS_MAX = 700;
 
 const DNI_PATTERN = /^\d{8}$/;
 
-// Why a sale goes to review instead of being emitted. Sales with discounts,
-// gifts, redeemed points or rounding wait for the accountant (D-19 to D-22):
-// the motor does not express them yet.
+// The motor takes a rounding strictly below S/ 1 either way (D-20; SUNAT
+// rule 4314: |PayableRoundingAmount| ≤ 1).
+export const MAX_ROUNDING = 1;
+
+// Why a sale goes to review instead of being emitted. The worker discount
+// and the rounding are emitted: the motor expresses them (D-19, D-20; SUNAT
+// beta accepted them on 2026-12-14). Gifts and redeemed points wait for the
+// accountant (D-21, D-22). So does a discount or rounding the motor would
+// refuse, and a total that would not match what the customer paid.
 export function reviewReasons(sale: SaleRecord): ReviewReason[] {
   const reasons: ReviewReason[] = [];
-  if (sale.discountTotal > 0 || sale.promoDiscountId !== null) reasons.push("discount");
+  if (!sale.items.every(discountFits)) reasons.push("discount");
   if (sale.giftTotal > 0 || sale.items.some((item) => item.isGift)) reasons.push("gift");
   if (sale.redeemTotal > 0) reasons.push("redeem");
-  if (sale.rounding !== 0) reasons.push("rounding");
-  if (reasons.length === 0 && !totalsMatch(sale.items, sale.total)) {
+  if (Math.abs(sale.rounding) >= MAX_ROUNDING) reasons.push("rounding");
+  if (reasons.length === 0 && !totalsMatch(sale.items, sale.total, sale.rounding)) {
     reasons.push("total_mismatch");
   }
   return reasons;
 }
 
-// The motor recomputes the total from quantity × price: it must equal what
-// the customer paid, or the document would not match the sale.
-export function totalsMatch(items: SaleItemInput[], total: number): boolean {
-  const sum = items.reduce((acc, item) => acc + item.unitPrice * item.quantity, 0);
-  return Math.abs(round2(sum) - round2(total)) < 0.005;
+// The motor takes a line discount from 0 up to (not including) the line's
+// amount: it cannot leave a line at zero.
+function discountFits(item: SaleItemInput): boolean {
+  const discount = item.discountAmount ?? 0;
+  return discount === 0 || (discount > 0 && discount < round2(item.unitPrice * item.quantity));
+}
+
+// The total the motor computes: Σ(quantity × price − line discount) + rounding.
+export function motorTotal(items: SaleItemInput[], rounding = 0): number {
+  const sum = items.reduce(
+    (acc, item) => acc + round2(item.unitPrice * item.quantity) - (item.discountAmount ?? 0),
+    0,
+  );
+  return round2(sum + rounding);
+}
+
+// It must equal what the customer paid, or the document would not match the sale.
+export function totalsMatch(items: SaleItemInput[], total: number, rounding = 0): boolean {
+  return Math.abs(motorTotal(items, rounding) - round2(total)) < 0.005;
 }
 
 // Problems with the document the cashier chose, in Spanish, ready to show.
@@ -80,7 +100,7 @@ export function documentRequestErrors(
 // The document a sale gets when it reaches the server. Every sale gets one
 // (decision of 2026-11-22). Without a request (sales queued by older POS
 // versions) it is an anonymous boleta. If the customer data is missing or
-// invalid, or the sale has discounts and the like, it waits in review: the
+// invalid, or the sale has a gift or redeemed points, it waits in review: the
 // money was already taken, so the sale itself is never rejected.
 export function planSaleDocument(
   sale: SaleRecord,
@@ -154,6 +174,8 @@ export interface MotorItem {
   cantidad: string;
   precio_unitario: string;
   afectacion_igv: IgvAffectation;
+  // Worker discount taken off this line, with IGV (D-19). Absent when none.
+  descuento?: string;
 }
 
 export interface MotorCustomer {
@@ -170,6 +192,8 @@ export interface MotorIssueRequest {
   cajero?: string;
   cliente?: MotorCustomer;
   items: MotorItem[];
+  // Rounding of the total, −0.99 to 0.99 (D-20). Absent when none.
+  redondeo?: string;
 }
 
 export interface DocumentForPayload {
@@ -189,6 +213,8 @@ export function buildIssueRequest(input: {
   affectations: Map<number, IgvAffectation>;
   globalOverride: IgvAffectation | null;
   cashierName?: string | null;
+  // The sale's rounding_amount (0 when none).
+  rounding?: number;
   // Store days (Lima) of the sale and of now: if they differ, the document
   // carries the sale's real date.
   saleDay?: string;
@@ -197,15 +223,21 @@ export function buildIssueRequest(input: {
   const { document } = input;
   const request: MotorIssueRequest = {
     serie: document.series,
-    items: input.items.map((item) => ({
-      codigo: String(item.productId),
-      descripcion: item.productName,
-      unidad: "NIU",
-      cantidad: String(item.quantity),
-      precio_unitario: item.unitPrice.toFixed(2),
-      afectacion_igv: lineAffectation(input.affectations.get(item.productId), input.globalOverride),
-    })),
+    items: input.items.map((item) => {
+      const line: MotorItem = {
+        codigo: String(item.productId),
+        descripcion: item.productName,
+        unidad: "NIU",
+        cantidad: String(item.quantity),
+        precio_unitario: item.unitPrice.toFixed(2),
+        afectacion_igv: lineAffectation(input.affectations.get(item.productId), input.globalOverride),
+      };
+      if ((item.discountAmount ?? 0) > 0) line.descuento = round2(item.discountAmount ?? 0).toFixed(2);
+      return line;
+    }),
   };
+  const rounding = round2(input.rounding ?? 0);
+  if (rounding !== 0) request.redondeo = rounding.toFixed(2);
   if (input.saleDay && input.today && input.saleDay !== input.today) {
     request.fecha_emision = input.saleDay;
   }

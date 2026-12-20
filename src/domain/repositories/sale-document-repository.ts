@@ -19,6 +19,10 @@ export interface IssueContext {
   cashierName: string | null;
   // When the till charged it (an offline sale may sync days later).
   soldAt: Date;
+  // The sale's rounding (D-20) and what the customer paid: the document is
+  // sent only if the motor's total will equal it.
+  rounding: number;
+  saleTotal: number;
 }
 
 export interface RequeuePatch {

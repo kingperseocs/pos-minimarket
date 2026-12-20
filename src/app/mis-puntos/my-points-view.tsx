@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { WORKER_STATUS_LABELS } from "@/domain/entities/worker";
 import { formatSoles } from "@/lib/money";
+import { safeAction } from "@/lib/safe-action";
 
 const dateTimeFormat = new Intl.DateTimeFormat("es-PE", {
   dateStyle: "medium",
@@ -38,7 +39,7 @@ export function MyPointsView() {
     event.preventDefault();
     setError(null);
     startTransition(async () => {
-      const result = await getMyPoints({ dni, birthDate });
+      const result = await safeAction(() => getMyPoints({ dni, birthDate }));
       setBirthDate(null);
       setAttempt((n) => n + 1);
       if (result.ok) setStatement(result.data);

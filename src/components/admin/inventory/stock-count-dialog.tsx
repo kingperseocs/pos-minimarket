@@ -37,6 +37,7 @@ import {
   lotLinesTotal,
   newLotLine,
 } from "./lot-lines-field";
+import { safeAction } from "@/lib/safe-action";
 
 export type LocationOption = { id: number; name: string; kind?: LocationKind };
 
@@ -128,7 +129,7 @@ export function StockCountDialog({
     e.preventDefault();
 
     startTransition(async () => {
-      const result = await countStock({
+      const result = await safeAction(() => countStock({
         productId,
         locationId,
         counted,
@@ -136,7 +137,7 @@ export function StockCountDialog({
         ...(tracksExpiry && {
           lots: lotLines.map(({ expiresAt, quantity }) => ({ expiresAt, quantity })),
         }),
-      });
+      }));
       if (!result.ok) {
         toast.error(result.error);
         return;

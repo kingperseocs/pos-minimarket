@@ -40,6 +40,7 @@ import {
 import { CATEGORY_ICON_COMPONENTS } from "@/components/pos/pos-icons";
 import { InfoHint } from "@/components/info-hint";
 import { defaultCriticalStock } from "@/domain/services/stock-alert";
+import { safeAction } from "@/lib/safe-action";
 
 export type EditableCategory = {
   id: number;
@@ -52,6 +53,8 @@ export type EditableCategory = {
   minStock: number;
   // null = half the minimum.
   criticalStock?: number | null;
+  // null = 1.
+  counterMin?: number | null;
 };
 
 // Select value for "it is a main category".
@@ -86,6 +89,7 @@ export function CategoryForm({
   const [warningDays, setWarningDays] = useState("30");
   const [minStock, setMinStock] = useState("5");
   const [criticalStock, setCriticalStock] = useState("");
+  const [counterMin, setCounterMin] = useState("");
   const [error, setError] = useState<string | null>(null);
   // It can't belong to itself.
   const parentOptions = mainCategories.filter((c) => c.id !== category?.id);
@@ -99,9 +103,20 @@ export function CategoryForm({
     warningDays: String(category?.expiryWarningDays ?? 30),
     minStock: String(category?.minStock ?? 5),
     criticalStock: category?.criticalStock?.toString() ?? "",
+    counterMin: category?.counterMin?.toString() ?? "",
   };
   type FormState = typeof savedForm;
-  const form: FormState = { name, parent, icon, sortOrder, tracksExpiry, warningDays, minStock, criticalStock };
+  const form: FormState = {
+    name,
+    parent,
+    icon,
+    sortOrder,
+    tracksExpiry,
+    warningDays,
+    minStock,
+    criticalStock,
+    counterMin,
+  };
   // Unsaved changes survive closing the dialog by accident.
   const draft = useFormDraft({
     key: `category:${category?.id ?? "new"}`,
@@ -120,6 +135,7 @@ export function CategoryForm({
     setWarningDays(merged.warningDays);
     setMinStock(merged.minStock);
     setCriticalStock(merged.criticalStock ?? "");
+    setCounterMin(merged.counterMin ?? "");
   }
 
   function handleClear() {
@@ -156,10 +172,11 @@ export function CategoryForm({
         expiryWarningDays: warningDays,
         minStock,
         criticalStock,
+        counterMin,
       };
       const result = category
-        ? await updateCategory({ id: category.id, ...input })
-        : await createCategory(input);
+        ? await safeAction(() => updateCategory({ id: category.id, ...input }))
+        : await safeAction(() => createCategory(input));
 
       if (!result.ok) {
         setError(result.error);
@@ -384,6 +401,26 @@ export function CategoryForm({
               <p className="text-xs text-muted-foreground">
                 Vale para Corpac-Hco y Almacén-Home por separado. Cada producto puede tener sus propios
                 niveles; 0 = avisar solo cuando se acabe. Crítico vacío = la mitad del mínimo.
+              </p>
+              <div className="flex items-center gap-2 text-sm">
+                <span>En el mostrador, tener al menos</span>
+                <Input
+                  id="category-counter-min"
+                  aria-label="Mínimo en mostrador por defecto"
+                  type="number"
+                  min={0}
+                  max={9999}
+                  step={1}
+                  value={counterMin}
+                  onChange={(event) => setCounterMin(event.target.value)}
+                  placeholder="1"
+                  className="w-20"
+                />
+                <span>unidades.</span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                La caja vende solo lo del mostrador de Corpac-Hco; con menos, se le avisa al cajero que saque más
+                del depósito.
               </p>
             </div>
 

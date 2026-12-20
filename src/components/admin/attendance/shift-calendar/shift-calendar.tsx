@@ -51,6 +51,7 @@ import { PasteRangeDialog } from "./paste-range-dialog";
 import { pasteSummary } from "./paste-summary";
 import { draftFromShift, newDraft, ShiftDialog, type ShiftDraft } from "./shift-dialog";
 import { StaffPanel, type RoleFilter } from "./staff-panel";
+import { safeAction } from "@/lib/safe-action";
 
 const localizer = dateFnsLocalizer({
   format,
@@ -124,7 +125,7 @@ export function ShiftCalendar({ staff }: { staff: StaffMember[] }) {
 
   useEffect(() => {
     let cancelled = false;
-    listShifts({ from, to }).then((result) => {
+    safeAction(() => listShifts({ from, to })).then((result) => {
       if (cancelled) return;
       if (result.ok) setData({ key: loadKey, shifts: result.data });
       else toast.error(result.error);
@@ -188,7 +189,7 @@ export function ShiftCalendar({ staff }: { staff: StaffMember[] }) {
     (targetDates: string[], overwrite = false) => {
       if (!clipboard || targetDates.length === 0) return;
       startTransition(async () => {
-        const result = await pasteShifts({ items: clipboard.items, targetDates, overwrite });
+        const result = await safeAction(() => pasteShifts({ items: clipboard.items, targetDates, overwrite }));
         if (!result.ok) return void toast.error(result.error);
         toast.success(pasteSummary(result.data));
         setRangeOpen(false);
@@ -261,7 +262,7 @@ export function ShiftCalendar({ staff }: { staff: StaffMember[] }) {
     // Optimistic: the shift moves at once; reloaded (or reverted) after.
     setData((d) => d && { ...d, shifts: d.shifts.map((x) => (x.id === next.id ? next : x)) });
     startTransition(async () => {
-      const result = await updateShift({ ...next, note: next.note ?? "" });
+      const result = await safeAction(() => updateShift({ ...next, note: next.note ?? "" }));
       if (!result.ok) toast.error(result.error);
       reload();
     });
@@ -277,13 +278,13 @@ export function ShiftCalendar({ staff }: { staff: StaffMember[] }) {
     const endTime = wholeDay ? DEFAULT_END : toHHMM(addMinutes(s, DEFAULT_MINUTES));
     const workDate = toDateKey(s);
     startTransition(async () => {
-      const result = await createShift({
+      const result = await safeAction(() => createShift({
         userId: person.id,
         workDate,
         startTime,
         endTime,
         color: colorFor(person.id),
-      });
+      }));
       if (!result.ok) return void toast.error(result.error);
       toast.success(`Turno de ${person.name} agregado (${startTime}–${endTime})`);
       setFocusedDate(workDate);

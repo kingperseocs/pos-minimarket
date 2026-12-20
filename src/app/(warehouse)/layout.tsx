@@ -6,6 +6,7 @@ import { AttendanceProvider } from "@/components/attendance/attendance-provider"
 import { initialAttendance } from "@/components/attendance/initial-state";
 import { AppFooter } from "@/components/layout/app-footer";
 import { LiveRefresh } from "@/components/layout/live-refresh";
+import { INVENTORY_TOPIC } from "@/lib/realtime-topics";
 import { AreaLinks } from "@/components/layout/area-links";
 import { FireModeToggle } from "@/components/layout/fire-mode-toggle";
 import { LogoutButton } from "@/components/layout/logout-button";
@@ -55,6 +56,8 @@ export default async function WarehouseLayout({
           </main>
           {/* Refreshes the screen the moment a transfer or request changes. */}
           <LiveRefresh />
+          {/* …and the moment stock or the catalog changes on another device. */}
+          <LiveRefresh topic={INVENTORY_TOPIC} />
           <AppFooter />
         </div>
       </AttendanceProvider>

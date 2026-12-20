@@ -89,6 +89,8 @@ export interface ReceivingRepository {
     limit: number,
     filter?: { status?: TransferStatus[]; openShortage?: boolean },
   ): Promise<StockTransfer[]>;
+  // One page of every transfer, newest first, and how many there are.
+  pageTransfers(offset: number, limit: number): Promise<{ transfers: StockTransfer[]; total: number }>;
   // Units on their way, per product.
   inTransitUnits(): Promise<Map<number, number>>;
   // The admin's requests to the Almacén.
@@ -96,7 +98,7 @@ export interface ReceivingRepository {
   // Only a pending one (ValidationError otherwise).
   cancelTransferRequest(id: number, actorId: number): Promise<void>;
   findTransferRequest(id: number): Promise<TransferRequest | null>;
-  findRequestOfTransfer(transferId: number): Promise<TransferRequest | null>;
+  findRequestsOfTransfer(transferId: number): Promise<TransferRequest[]>;
   listTransferRequests(limit: number, status?: TransferRequestStatus[]): Promise<TransferRequest[]>;
   // Open ones first, then the latest resolved.
   listDiscrepancies(limit: number): Promise<ReceiptDiscrepancy[]>;

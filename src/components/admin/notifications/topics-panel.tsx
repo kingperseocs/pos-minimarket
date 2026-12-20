@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { createNotificationTopics, testNotificationTopic } from "@/actions/notifications";
 import { Button } from "@/components/ui/button";
 import type { NoticeTopic } from "@/domain/repositories/notification-repository";
+import { safeAction } from "@/lib/safe-action";
 
 interface TopicRow {
   key: NoticeTopic;
@@ -45,7 +46,7 @@ export function TopicsPanel({
 
   function create(again: boolean) {
     startCreate(async () => {
-      const result = await createNotificationTopics(again);
+      const result = await safeAction(() => createNotificationTopics(again));
       if (!result.ok) toast.error(result.error);
       else if (result.data.created === 0) toast.info("Los temas ya estaban creados.");
       else toast.success("Temas creados. Míralos en el grupo de Telegram.");
@@ -89,7 +90,7 @@ export function TopicsPanel({
               disabled={!topic.ready || testing}
               onClick={() =>
                 startTest(async () => {
-                  const result = await testNotificationTopic(topic.key);
+                  const result = await safeAction(() => testNotificationTopic(topic.key));
                   if (result.ok) toast.success(`Prueba enviada a ${topic.name}.`);
                   else toast.error(result.error);
                 })

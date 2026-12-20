@@ -5,6 +5,7 @@ import { AdminSidebar } from "@/components/layout/admin-sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AppFooter } from "@/components/layout/app-footer";
 import { LiveRefresh } from "@/components/layout/live-refresh";
+import { INVENTORY_TOPIC } from "@/lib/realtime-topics";
 import { HeaderUserMenu } from "@/components/layout/header-user-menu";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -49,6 +50,8 @@ export default async function AdminLayout({
           <div className="flex-1 p-4 md:p-6">{children}</div>
           {/* Refreshes the screen the moment a transfer or request changes. */}
           <LiveRefresh />
+          {/* …and the moment stock or the catalog changes on another device. */}
+          <LiveRefresh topic={INVENTORY_TOPIC} />
           <AppFooter />
         </SidebarInset>
       </SidebarProvider>

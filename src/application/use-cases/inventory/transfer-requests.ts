@@ -3,7 +3,9 @@ import {
   transferRequestSchema,
 } from "@/application/validation/receiving";
 import type { AuditRepository } from "@/domain/repositories/audit-repository";
+import type { Presentation } from "@/domain/entities/presentation";
 import type { InventoryRepository } from "@/domain/repositories/inventory-repository";
+import type { PresentationRepository } from "@/domain/repositories/presentation-repository";
 import { lowStockAlerts } from "@/domain/services/stock-alert";
 import { restockSuggestions, sortRequests } from "@/domain/services/transfer-request";
 import { ValidationError } from "@/domain/errors";
@@ -11,17 +13,47 @@ import type { ReceivingRepository } from "@/domain/repositories/receiving-reposi
 import { aggregateQuantities } from "@/domain/services/stock-count";
 
 type Deps = { receiving: ReceivingRepository; audit: AuditRepository };
-type RequestDeps = Deps & { inventory: InventoryRepository };
+// Who acts: the admin asks for any point; the cashier only for the kiosk,
+// and cancels only their own requests.
+export type RequestActor = { id: number; isAdmin: boolean };
+type RequestDeps = Deps & { inventory: InventoryRepository; presentations: PresentationRepository };
 
-// The admin asks the Almacén for what a point of sale needs. Returns the
-// saved request, for the Telegram notice.
-export async function createTransferRequestUseCase(deps: RequestDeps, input: unknown, actorId: number) {
-  const data = transferRequestSchema.parse(input);
-  // The same product twice adds up to one line.
-  const totals = aggregateQuantities(
-    data.lines.map((line) => ({ productId: line.productId, quantity: line.units })),
+// The admin or the cashier asks the Almacén for what a point of sale needs,
+// in units or in a pack ("2 Cajas"). Returns the saved request, for the
+// Telegram notice.
+export async function createTransferRequestUseCase(deps: RequestDeps, input: unknown, actor: RequestActor) {
+  const actorId = actor.id;
+  const parsed = transferRequestSchema.parse(input);
+  // The pack's size comes from the catalog, never from the browser.
+  const packIds = [...new Set(parsed.lines.flatMap((l) => (l.presentationId === null ? [] : [l.presentationId])))];
+  const packs = new Map(
+    (await Promise.all(packIds.map((id) => deps.presentations.findById(id))))
+      .filter((p): p is Presentation => p !== null)
+      .map((p) => [p.id, p]),
   );
-  const lines = [...totals].map(([productId, units]) => ({ productId, units }));
+  // The same product in the same pack twice adds up to one line.
+  const merged = new Map<string, { productId: number; presentationId: number | null; quantity: number }>();
+  for (const line of parsed.lines) {
+    if (line.presentationId !== null) {
+      const pack = packs.get(line.presentationId);
+      if (!pack || !pack.isActive || pack.productId !== line.productId) {
+        throw new ValidationError("Una presentación ya no existe o no es de ese producto: vuelve a elegirla");
+      }
+    }
+    const key = `${line.productId}:${line.presentationId ?? "u"}`;
+    const prev = merged.get(key);
+    merged.set(key, { ...line, quantity: (prev?.quantity ?? 0) + line.quantity });
+  }
+  const lines = [...merged.values()].map((line) => {
+    const pack = line.presentationId === null ? null : (packs.get(line.presentationId) ?? null);
+    return {
+      productId: line.productId,
+      presentationId: pack ? pack.id : null,
+      quantity: pack ? line.quantity : null,
+      units: line.quantity * (pack?.unitsTotal ?? 1),
+    };
+  });
+  const unitsByProduct = aggregateQuantities(lines.map((l) => ({ productId: l.productId, quantity: l.units })));
 
   // Only what the Almacén has can be asked for: the request is always doable.
   const [locations, stock] = await Promise.all([
@@ -30,10 +62,14 @@ export async function createTransferRequestUseCase(deps: RequestDeps, input: unk
   ]);
   const warehouseId = locations.find((l) => l.kind === "warehouse")?.id;
   if (warehouseId === undefined) throw new ValidationError("Almacén-Home no está configurado");
-  for (const line of lines) {
-    const product = stock.find((s) => s.productId === line.productId);
+  // The cashier asks for the kiosk, whatever the browser sent.
+  const storeId = locations.find((l) => l.kind === "store")?.id;
+  if (!actor.isAdmin && storeId === undefined) throw new ValidationError("Corpac-Hco no está configurado");
+  const data = actor.isAdmin ? parsed : { ...parsed, toLocationId: storeId! };
+  for (const [productId, units] of unitsByProduct) {
+    const product = stock.find((s) => s.productId === productId);
     const available = Math.max(0, product?.byLocation[warehouseId] ?? 0);
-    if (line.units > available) {
+    if (units > available) {
       throw new ValidationError(
         available === 0
           ? `${product?.productName ?? "Un producto"}: no hay en Almacén-Home`
@@ -64,7 +100,15 @@ export async function createTransferRequestUseCase(deps: RequestDeps, input: unk
   return deps.receiving.findTransferRequest(id);
 }
 
-export async function cancelTransferRequestUseCase(deps: Deps, id: number, actorId: number) {
+export async function cancelTransferRequestUseCase(deps: Deps, id: number, actor: RequestActor) {
+  const actorId = actor.id;
+  if (!actor.isAdmin) {
+    const request = await deps.receiving.findTransferRequest(id);
+    if (!request || request.requestedById !== actorId) {
+      throw new ValidationError("Solo puedes cancelar tus propios pedidos");
+    }
+  }
+  // Only while pending: the repository refuses one already dispatched.
   await deps.receiving.cancelTransferRequest(id, actorId);
   await deps.audit.record({
     type: "transfer_request_cancelled",
@@ -101,17 +145,24 @@ export async function resolveTransferShortageUseCase(deps: Deps, input: unknown,
 // What the admin can ask for from the alert itself ("Pedir a Almacén-Home"):
 // the products running out at the kiosk, with suggested quantities, minus
 // what the Almacén lacks or was already asked for / is on its way.
-export async function getRestockSuggestionsUseCase(deps: {
-  inventory: InventoryRepository;
-  receiving: ReceivingRepository;
-}) {
+export async function getRestockSuggestionsUseCase(
+  deps: {
+    inventory: InventoryRepository;
+    receiving: ReceivingRepository;
+  },
+  // The point of sale to restock; default the kiosk.
+  toLocationId?: number,
+) {
   const [locations, stock, pending, inTransit] = await Promise.all([
     deps.inventory.listLocations(),
     deps.inventory.listStock(),
     deps.receiving.listTransferRequests(50, ["pending"]),
     deps.receiving.listTransfers(50, { status: ["in_transit"] }),
   ]);
-  const storeId = locations.find((l) => l.kind === "store")?.id ?? null;
+  const storeId =
+    (toLocationId !== undefined
+      ? locations.find((l) => l.id === toLocationId && l.kind !== "warehouse")?.id
+      : locations.find((l) => l.kind === "store")?.id) ?? null;
   const warehouseId = locations.find((l) => l.kind === "warehouse")?.id;
   if (storeId === null || warehouseId === undefined) return { storeId, items: [] };
   const alerts = lowStockAlerts(stock, { storeId, warehouseId }).filter((a) => a.place === "store");

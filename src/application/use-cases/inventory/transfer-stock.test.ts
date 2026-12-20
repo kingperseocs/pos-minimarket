@@ -49,6 +49,22 @@ describe("transferStockUseCase", () => {
     assert.equal(saved[0].toLocationId, 2);
   });
 
+  it("closes several requests with one transfer, once each (old requestId too)", async () => {
+    const { repos, saved } = setup();
+    await transferStockUseCase(
+      repos,
+      { toLocationId: 2, requestIds: [3, 4, 3], requestId: 2, note: "", lines: [line] },
+      7,
+    );
+    assert.deepEqual(saved[0].requestIds, [3, 4, 2]);
+  });
+
+  it("sends no request when there is none", async () => {
+    const { repos, saved } = setup();
+    await transferStockUseCase(repos, { note: "", lines: [line] }, 7);
+    assert.deepEqual(saved[0].requestIds, []);
+  });
+
   it("refuses the Almacén itself or an inactive point", async () => {
     const { repos } = setup();
     await assert.rejects(transferStockUseCase(repos, { toLocationId: 1, note: "", lines: [line] }, 7), /punto de venta/);

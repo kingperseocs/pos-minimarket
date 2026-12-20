@@ -32,6 +32,8 @@ import { arrivalsToday, sortForPicker } from "@/domain/services/supplier-arrival
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { usePagination } from "@/hooks/use-pagination";
 import { useScanner } from "@/hooks/use-scanner";
+import { useQuickProduct } from "@/components/scanner/quick-product-sheet";
+import type { CaptureSource } from "@/domain/value-objects/capture-source";
 import { cn } from "@/lib/utils";
 import { ReceptionSheet, supplierTone } from "./reception-sheet";
 import {
@@ -124,8 +126,14 @@ export function ReceptionWorkspace(catalog: ReceptionCatalog) {
   const feedback = useScanFlash();
   const [scannedKey, setScannedKey] = useState<string | null>(null);
 
-  // Each trigger on a pack adds 1 pack to the truck on screen.
-  const { lastScanAt } = useScanner((code, source) => {
+  // "Código no registrado": register it here; the scan counts once saved.
+  const quickProduct = useQuickProduct({
+    knownCodes: barcodes,
+    onReady: (code) => handleCode(code, "scan"),
+  });
+  // Each scan of a pack adds 1 pack to the truck on screen.
+  function handleCode(code: string, source: CaptureSource) {
+    if (quickProduct.open) return;
     if (!active || showPicker) {
       feedback.fail();
       toast.error("Primero elige quién llegó", { id: "scan-no-truck" });
@@ -134,11 +142,9 @@ export function ReceptionWorkspace(catalog: ReceptionCatalog) {
     const target = barcodes.get(code);
     const product = target && products.find((p) => p.id === target.productId);
     if (!target || !product) {
+      // Not in the catalog yet: register it right here, then it counts.
       feedback.fail();
-      toast.error("Código no registrado", {
-        id: "scan-unknown",
-        description: `${code}. Agrégalo desde la lista y pide al administrador que registre el código.`,
-      });
+      quickProduct.offer(code);
       return;
     }
     const presentationId = target.kind === "presentation" ? target.presentationId : null;
@@ -175,7 +181,9 @@ export function ReceptionWorkspace(catalog: ReceptionCatalog) {
     requestAnimationFrame(() =>
       document.getElementById(`line-${key}`)?.scrollIntoView({ block: "center", behavior: "smooth" }),
     );
-  });
+  }
+  // A computer's keyboard: a code typed + Enter with nothing focused.
+  useScanner(handleCode);
 
   return (
     <div className="flex flex-col gap-4">
@@ -277,11 +285,12 @@ export function ReceptionWorkspace(catalog: ReceptionCatalog) {
         </AlertDialogContent>
       </AlertDialog>
 
-      <ScanHint lastScanAt={lastScanAt} flash={feedback.flash}>
+      <ScanHint flash={feedback.flash} onScan={showPicker ? undefined : (code) => handleCode(code, "scan")}>
         {showPicker
-          ? "Elige quién llegó y luego dispara el lector sobre cada paquete."
-          : "Dispara el lector sobre cada paquete o caja: suma 1 por disparo al camión de arriba."}
+          ? "Elige quién llegó y luego escanea cada paquete."
+          : "Escanea cada paquete o caja: suma 1 por lectura al camión de arriba. Si el código es nuevo, lo registras ahí mismo."}
       </ScanHint>
+      {quickProduct.sheet}
 
       {showPicker ? (
         <SupplierPicker

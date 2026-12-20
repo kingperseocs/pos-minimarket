@@ -9,7 +9,9 @@ import {
   approveReviewedDocument,
   canApprove,
   canReissue,
+  canRelease,
   reissueRejectedDocument,
+  releaseReviewedDocument,
   retryDocument,
 } from "./manage-document";
 
@@ -67,12 +69,22 @@ function fakes(current: SaleDocumentListItem) {
   return { deps, requeued };
 }
 
-describe("canApprove / canReissue", () => {
-  it("only a customer problem can be approved by the admin", () => {
+describe("canApprove / canRelease / canReissue", () => {
+  it("the admin fixes the customer, also on a sale with discount or rounding", () => {
     assert.equal(canApprove(doc()), true);
-    assert.equal(canApprove(doc({ reviewReasons: ["invalid_customer", "discount"] })), false);
-    assert.equal(canApprove(doc({ reviewReasons: ["rounding"] })), false);
+    assert.equal(canApprove(doc({ reviewReasons: ["invalid_customer", "discount", "rounding"] })), true);
+    assert.equal(canApprove(doc({ reviewReasons: ["rounding"] })), false, "nothing to fix: it is released");
+    assert.equal(canApprove(doc({ reviewReasons: ["invalid_customer", "gift"] })), false);
     assert.equal(canApprove(doc({ status: "queued" })), false);
+  });
+
+  // Held before the motor expressed them (D-19, D-20): now they can go out.
+  it("a document held only for discount or rounding can be released", () => {
+    assert.equal(canRelease(doc({ reviewReasons: ["discount"] })), true);
+    assert.equal(canRelease(doc({ reviewReasons: ["discount", "rounding"] })), true);
+    assert.equal(canRelease(doc({ reviewReasons: ["discount", "redeem"] })), false);
+    assert.equal(canRelease(doc({ reviewReasons: ["invalid_customer"] })), false);
+    assert.equal(canRelease(doc({ reviewReasons: ["discount"], status: "queued" })), false);
   });
 
   it("only a document SUNAT rejected is reissued", () => {
@@ -104,11 +116,26 @@ describe("approveReviewedDocument", () => {
   });
 
   it("refuses a sale waiting for the accountant", async () => {
-    const { deps } = fakes(doc({ reviewReasons: ["discount"] }));
+    const { deps } = fakes(doc({ reviewReasons: ["gift"] }));
     await assert.rejects(
       approveReviewedDocument(deps, 7, { docType: "1", number: "12345678", name: "JUAN" }),
       /contador/,
     );
+  });
+});
+
+describe("releaseReviewedDocument", () => {
+  it("clears the review and queues it with its data as they are", async () => {
+    const { deps, requeued } = fakes(doc({ reviewReasons: ["discount", "rounding"] }));
+    await releaseReviewedDocument(deps, 7);
+    assert.deepEqual(requeued, [{ clearReview: true }]);
+  });
+
+  it("refuses gifts and points, and a missing customer", async () => {
+    const { deps } = fakes(doc({ reviewReasons: ["discount", "redeem"] }));
+    await assert.rejects(releaseReviewedDocument(deps, 7), /contador/);
+    const second = fakes(doc());
+    await assert.rejects(releaseReviewedDocument(second.deps, 7), ValidationError);
   });
 });
 

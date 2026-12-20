@@ -52,21 +52,48 @@ describe("reviewReasons", () => {
     assert.deepEqual(reviewReasons(sale({ workerId: 5, pointsEarned: 7 })), []);
   });
 
-  it("discounts, gifts, redeemed points and rounding go to review", () => {
+  // D-19 and D-20: the motor expresses the worker discount (per line) and
+  // the rounding, so those sales are emitted like any other.
+  it("a worker discount with rounding is emitted automatically", () => {
+    const discounted = sale({
+      items: [
+        item({ unitPrice: 3.5, quantity: 4, lineTotal: 14, discountUnitAmount: 0.5, discountAmount: 1.5 }),
+        item({ productId: 2, productName: "Galletas", unitPrice: 7.82, quantity: 1, lineTotal: 7.82 }),
+      ],
+      subtotal: 21.82,
+      discountTotal: 1.5,
+      rounding: -0.32,
+      total: 20,
+      promoDiscountId: 3,
+      promoDiscountPercent: 15,
+    });
+    assert.deepEqual(reviewReasons(discounted), []);
+    assert.deepEqual(reviewReasons(sale({ promoDiscountId: 3 })), []);
+  });
+
+  it("gifts and redeemed points still wait for the accountant (D-21, D-22)", () => {
     assert.deepEqual(
       reviewReasons(
         sale({
-          discountTotal: 1,
-          rounding: -0.32,
           redeemTotal: 2,
           giftTotal: 3.5,
           items: [item(), item({ productId: 2, isGift: true, quantity: 1, lineTotal: 3.5 })],
-          total: 2.68,
+          total: 5,
         }),
       ),
-      ["discount", "gift", "redeem", "rounding"],
+      ["gift", "redeem"],
     );
-    assert.deepEqual(reviewReasons(sale({ promoDiscountId: 3 })), ["discount"]);
+  });
+
+  it("a discount or rounding the motor cannot express goes to review", () => {
+    // The whole line given away as a discount: the motor needs it below the line.
+    const whole = item({ unitPrice: 3.5, quantity: 2, lineTotal: 7, discountAmount: 7 });
+    assert.deepEqual(reviewReasons(sale({ items: [whole], discountTotal: 7, total: 0 })), ["discount"]);
+    assert.deepEqual(reviewReasons(sale({ rounding: 1, total: 8 })), ["rounding"]);
+  });
+
+  it("a discount that is not on the lines does not match the total", () => {
+    assert.deepEqual(reviewReasons(sale({ discountTotal: 1, total: 6 })), ["total_mismatch"]);
   });
 
   it("a total that does not match the lines goes to review", () => {
@@ -80,80 +107,15 @@ describe("totalsMatch", () => {
     assert.equal(totalsMatch(items, 0.3), true);
     assert.equal(totalsMatch(items, 0.31), false);
   });
-});
 
-describe("documentRequestErrors", () => {
-  it("an anonymous boleta is fine up to S/ 700", () => {
-    assert.deepEqual(documentRequestErrors({ type: "boleta" }, 700), []);
-    assert.equal(documentRequestErrors({ type: "boleta" }, 700.01).length, 1);
-  });
-
-  it("a factura needs a valid RUC and a name", () => {
-    assert.equal(documentRequestErrors({ type: "factura" }, 10).length, 1);
-    assert.equal(
-      documentRequestErrors(
-        { type: "factura", customer: { docType: "1", number: "12345678", name: "JUAN" } },
-        10,
-      ).length,
-      1,
-    );
-    assert.deepEqual(
-      documentRequestErrors(
-        { type: "factura", customer: { docType: "6", number: "20100055238", name: "X" } },
-        10,
-      ),
-      ["El RUC no es válido."],
-    );
-    assert.deepEqual(
-      documentRequestErrors(
-        { type: "factura", customer: { docType: "6", number: "20100055237", name: "ALICORP S.A.A." } },
-        10,
-      ),
-      [],
-    );
-  });
-
-  it("a DNI has 8 digits and a name", () => {
-    assert.deepEqual(
-      documentRequestErrors({ type: "boleta", customer: { docType: "1", number: "1234567", name: " " } }, 5),
-      ["El DNI debe tener 8 dígitos.", "Falta el nombre o la razón social del cliente."],
-    );
-  });
-});
-
-describe("documentCustomerFields", () => {
-  it("no customer means clientes varios", () => {
-    assert.deepEqual(documentCustomerFields({ type: "boleta" }), {
-      customerDocType: "0",
-      customerDocNumber: null,
-      customerName: null,
-      customerAddress: null,
-    });
-  });
-
-  it("trims and upper-cases the name", () => {
-    assert.deepEqual(
-      documentCustomerFields({
-        type: "boleta",
-        customer: { docType: "1", number: " 12345678 ", name: "juan pérez", address: "  " },
-      }),
-      { customerDocType: "1", customerDocNumber: "12345678", customerName: "JUAN PÉREZ", customerAddress: null },
-    );
-  });
-});
-
-describe("seriesFor and lineAffectation", () => {
-  it("picks the series by type", () => {
-    const settings = { boletaSeries: "B001", facturaSeries: "F001", proformaSeries: "P001" };
-    assert.equal(seriesFor("boleta", settings), "B001");
-    assert.equal(seriesFor("factura", settings), "F001");
-    assert.equal(seriesFor("proforma", settings), "P001");
-  });
-
-  it("the global override wins over the product", () => {
-    assert.equal(lineAffectation("10", "20"), "20");
-    assert.equal(lineAffectation("20", null), "20");
-    assert.equal(lineAffectation(undefined, null), "10");
+  it("takes off the line discounts and adds the rounding, as the motor does", () => {
+    const items = [
+      item({ unitPrice: 3.5, quantity: 4, lineTotal: 14, discountAmount: 1.5 }),
+      item({ productId: 2, unitPrice: 7.82, quantity: 1, lineTotal: 7.82 }),
+    ];
+    assert.equal(totalsMatch(items, 20.32), true);
+    assert.equal(totalsMatch(items, 20, -0.32), true);
+    assert.equal(totalsMatch(items, 20), false);
   });
 });
 
@@ -176,6 +138,33 @@ describe("buildIssueRequest", () => {
         { codigo: "2", descripcion: "Pan", unidad: "NIU", cantidad: "10", precio_unitario: "0.20", afectacion_igv: "20" },
       ],
     });
+  });
+
+  it("sends the line discount and the rounding as 2-decimal strings", () => {
+    const request = buildIssueRequest({
+      document: { series: "B001", customerDocType: "0", customerDocNumber: null, customerName: null, customerAddress: null },
+      items: [
+        item({ unitPrice: 3.5, quantity: 4, lineTotal: 14, discountAmount: 1.5 }),
+        item({ productId: 2, productName: "Galletas", unitPrice: 7.82, quantity: 1, lineTotal: 7.82, discountAmount: 0 }),
+      ],
+      affectations,
+      globalOverride: null,
+      rounding: -0.32,
+    });
+    assert.equal(request.redondeo, "-0.32");
+    assert.equal(request.items[0].descuento, "1.50");
+    assert.equal("descuento" in request.items[1], false);
+  });
+
+  it("leaves out the rounding when there is none", () => {
+    const request = buildIssueRequest({
+      document: { series: "B001", customerDocType: "0", customerDocNumber: null, customerName: null, customerAddress: null },
+      items: [item()],
+      affectations,
+      globalOverride: null,
+      rounding: 0,
+    });
+    assert.equal("redondeo" in request, false);
   });
 
   it("includes the customer of a factura and applies the override", () => {

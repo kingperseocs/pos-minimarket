@@ -38,6 +38,42 @@ export const STOCK_MOVEMENT_LABELS: Record<StockMovementType, string> = {
   supplier_return: "Devolución a proveedor",
 };
 
+// What moved units on the kiosk's counter (mostrador).
+export type CounterMovementType = "to_counter" | "to_backroom" | "sale" | "sale_void" | "adjustment";
+
+export const COUNTER_MOVEMENT_LABELS: Record<CounterMovementType, string> = {
+  to_counter: "Pasó al mostrador",
+  to_backroom: "Volvió al depósito",
+  sale: "Venta",
+  sale_void: "Venta anulada",
+  adjustment: "Ajuste",
+};
+
+// One row of the counter's kardex.
+export interface CounterMovement {
+  id: number;
+  productId: number;
+  productName: string;
+  type: CounterMovementType;
+  qtyDelta: number;
+  balanceAfter: number;
+  note: string | null;
+  actorName: string | null;
+  occurredAt: Date;
+}
+
+// A product at the kiosk split into counter and backroom, with its counter
+// minimum (product's, else its category's, else 1).
+export interface CounterStock {
+  productId: number;
+  productName: string;
+  categoryName: string;
+  barcode: string | null;
+  total: number;
+  counter: number;
+  counterMin: number;
+}
+
 // One row of the Kardex: what moved, where, why and who did it.
 export interface StockMovement {
   id: number;

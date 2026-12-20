@@ -60,8 +60,10 @@ export interface SaleDocumentRequest {
   customer?: DocumentCustomer | null;
 }
 
-// Why a sale is not emitted automatically (decision of 2026-11-22: these
-// wait for the accountant, D-19 to D-22, and for motor support).
+// Why a sale is not emitted automatically. Gifts and points wait for the
+// accountant (D-21, D-22). Since 2026-12-14 the motor expresses discounts and
+// rounding (D-19, D-20): "discount" and "rounding" now only mark amounts it
+// would refuse, or documents held before that date.
 export type ReviewReason =
   | "discount"
   | "gift"

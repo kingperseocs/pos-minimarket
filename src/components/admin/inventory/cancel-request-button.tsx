@@ -15,6 +15,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { safeAction } from "@/lib/safe-action";
 
 // The admin withdraws a request nobody dispatched yet: a red button, and a
 // "¿Seguro?" before doing it.
@@ -25,7 +26,7 @@ export function CancelRequestButton({ id }: { id: number }) {
   function cancel() {
     setOpen(false);
     startTransition(async () => {
-      const result = await cancelTransferRequest(id);
+      const result = await safeAction(() => cancelTransferRequest(id));
       if (result.ok) toast.success(`Pedido #${id} cancelado`);
       else toast.error(result.error);
     });

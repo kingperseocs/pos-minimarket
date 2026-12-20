@@ -68,9 +68,11 @@ export default async function PosPage() {
         categoryIcon: p.categoryIcon,
         priceSale: p.priceSale,
         imageUrl: p.imageUrl,
-        storeUnits: p.storeUnits ?? 0,
-        minStock: p.minStock,
-        criticalStock: p.criticalStock,
+        // The till sells what is on the counter (mostrador); the backroom
+        // has to be brought out first.
+        storeUnits: p.counterUnits ?? 0,
+        backroomUnits: p.backroomUnits ?? 0,
+        minStock: p.counterMin,
       }))}
     />
   );

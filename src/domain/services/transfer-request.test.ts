@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { requestGaps, restockSuggestions, sortRequests, suggestTransferUnits } from "./transfer-request";
+import {
+  mergeRequestLines,
+  requestGaps,
+  requestIdsText,
+  requestLineText,
+  restockSuggestions,
+  restockTransferLines,
+  sortRequests,
+  suggestPresentation,
+  suggestTransferUnits,
+} from "./transfer-request";
 
 describe("suggestTransferUnits", () => {
   it("fills up to twice the minimum, with what the Almacén has", () => {
@@ -77,5 +87,103 @@ describe("sortRequests", () => {
       { id: 4, priority: "medium" as const, createdAt: at(9) },
     ]);
     assert.deepEqual(sorted.map((r) => r.id), [3, 4, 2, 1]);
+  });
+});
+
+describe("suggestPresentation", () => {
+  const packs = [
+    { id: 1, unitsTotal: 6 }, // Paquete
+    { id: 2, unitsTotal: 24 }, // Caja
+  ];
+
+  it("says the suggestion in the biggest pack that fits whole", () => {
+    assert.deepEqual(suggestPresentation(48, 100, packs), { presentationId: 2, quantity: 2 });
+    assert.deepEqual(suggestPresentation(20, 100, packs), { presentationId: 1, quantity: 3 });
+  });
+
+  it("never asks more packs than the Almacén holds", () => {
+    assert.deepEqual(suggestPresentation(48, 30, packs), { presentationId: 2, quantity: 1 });
+  });
+
+  it("stays in units when no pack fits", () => {
+    assert.deepEqual(suggestPresentation(4, 100, packs), { presentationId: null, quantity: 4 });
+    assert.deepEqual(suggestPresentation(10, 100, []), { presentationId: null, quantity: 10 });
+    assert.deepEqual(suggestPresentation(10, 3, packs), { presentationId: null, quantity: 3 });
+  });
+});
+
+describe("requestLineText", () => {
+  it("tells the pack and its units, or just the units", () => {
+    assert.equal(requestLineText({ units: 48, presentationName: "Caja", quantity: 2 }), "2 Cajas (48 unds)");
+    assert.equal(requestLineText({ units: 6, presentationName: "Paquete x6", quantity: 1 }), "1 Paquete (6 unds)");
+    assert.equal(requestLineText({ units: 12, presentationName: null, quantity: null }), "12 unds");
+  });
+});
+
+describe("restockTransferLines", () => {
+  const item = (productId: number, state: "low" | "critical" | "out", suggested: number, blocked: null | { kind: "no_stock" } = null) => ({
+    productId,
+    productName: `P${productId}`,
+    state,
+    units: 0,
+    minStock: 5,
+    available: 100,
+    suggested,
+    blocked,
+  });
+
+  it("lists what can be sent, most urgent first, in the Almacén's pack", () => {
+    const lines = restockTransferLines(
+      [item(1, "low", 4), item(2, "out", 24), item(3, "critical", 0), item(4, "out", 5, { kind: "no_stock" })],
+      [
+        { id: 1, available: 50, presentations: [] },
+        { id: 2, available: 48, presentations: [{ id: 20, unitsTotal: 12 }] },
+        { id: 3, available: 10, presentations: [] },
+      ],
+    );
+    assert.deepEqual(lines, [
+      { productId: 2, presentationId: 20, quantity: 2 },
+      { productId: 1, presentationId: null, quantity: 4 },
+    ]);
+  });
+
+  it("skips products no longer in the Almacén", () => {
+    assert.deepEqual(restockTransferLines([item(9, "out", 3)], []), []);
+  });
+});
+
+describe("mergeRequestLines", () => {
+  const line = (productId: number, units: number, presentationId: number | null = null, quantity: number | null = null) => ({
+    productId,
+    productName: `P${productId}`,
+    units,
+    presentationId,
+    presentationName: presentationId ? "Caja x12" : null,
+    quantity,
+  });
+
+  it("adds packs asked in the same pack, units otherwise", () => {
+    const merged = mergeRequestLines([
+      { lines: [line(1, 12, 10, 1), line(2, 5)] },
+      { lines: [line(1, 24, 10, 2)] },
+      { lines: [line(2, 12, 20, 1), line(3, 4)] },
+    ]);
+    assert.deepEqual(merged, [
+      line(1, 36, 10, 3),
+      { ...line(2, 17), presentationName: null },
+      line(3, 4),
+    ]);
+  });
+
+  it("leaves a single request as it is", () => {
+    assert.deepEqual(mergeRequestLines([{ lines: [line(1, 12, 10, 1)] }]), [line(1, 12, 10, 1)]);
+  });
+});
+
+describe("requestIdsText", () => {
+  it("says one or several requests", () => {
+    assert.equal(requestIdsText([]), "");
+    assert.equal(requestIdsText([4]), "Pedido #4");
+    assert.equal(requestIdsText([2, 3, 4]), "Pedidos #2, #3 y #4");
   });
 });

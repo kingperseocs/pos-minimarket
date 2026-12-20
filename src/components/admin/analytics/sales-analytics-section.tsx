@@ -156,6 +156,15 @@ export function SalesAnalyticsSection({
                 ? ` El tramo punteado es ${report.trend.unit === "hour" ? "la hora actual" : "hoy"}, que aún no termina.`
                 : ""
             }`}
+            about={
+              <>
+                <p>
+                  Cada punto es lo que cobraste {report.trend.unit === "hour" ? "en esa hora" : "ese día"}.
+                  La línea azul es «{periodName}» y la gris es {report.previousLabel}, para que compares.
+                </p>
+                <p>El tramo punteado es {report.trend.unit === "hour" ? "la hora" : "el día"} en curso: todavía puede subir.</p>
+              </>
+            }
             legend={
               <div className="flex flex-wrap gap-x-4 gap-y-1">
                 <LegendItem color="var(--viz-1)" label={periodName} />
@@ -189,6 +198,12 @@ export function SalesAnalyticsSection({
                     ? `Tu hora fuerte es ${formatHourRange(report.peakHour)} (barra azul oscuro). Ten la caja con sencillo y los estantes llenos a esa hora.`
                     : undefined
                 }
+                about={
+                  <p>
+                    Suma lo que vendiste en cada hora del día durante todo el periodo. La barra más
+                    oscura es tu hora fuerte: la que más dinero dejó.
+                  </p>
+                }
                 table={
                   <DataTableView
                     columns={["Hora", "Ventas", "Compras"]}
@@ -215,6 +230,12 @@ export function SalesAnalyticsSection({
                   ? `${percentOf(topPayment.revenue, paymentTotal)}% del dinero entró por ${PAYMENT_TYPE_LABELS[topPayment.paymentType]}.`
                   : undefined
               }
+              about={
+                <p>
+                  Reparte lo cobrado según cómo te pagaron: efectivo, Yape/Plin o tarjeta. El
+                  porcentaje es la parte del total que entró por cada medio.
+                </p>
+              }
             >
               {report.payments.length > 0 ? (
                 <PaymentSplit payments={report.payments} />
@@ -226,6 +247,13 @@ export function SalesAnalyticsSection({
             <ChartCard
               title="Tus productos estrella"
               takeaway="Los 5 productos que más dinero te dejaron. Que nunca falten en el estante."
+              about={
+                <p>
+                  Los productos ordenados por el dinero que dejaron en el periodo, no por la cantidad
+                  vendida. Al lado de cada uno ves cuántas unidades salieron y qué parte de tus ventas
+                  representa.
+                </p>
+              }
             >
               {report.topProducts.length > 0 ? (
                 <RankedBars
@@ -248,6 +276,12 @@ export function SalesAnalyticsSection({
                 topCategory
                   ? `${topCategory.name} aporta el ${percentOf(topCategory.revenue, categoryTotal)}% de lo que vendes.`
                   : undefined
+              }
+              about={
+                <p>
+                  Cuánto vendiste de cada categoría de productos y qué parte del total representa. Se
+                  muestran las 6 categorías que más venden.
+                </p>
               }
             >
               {report.categories.length > 0 ? (

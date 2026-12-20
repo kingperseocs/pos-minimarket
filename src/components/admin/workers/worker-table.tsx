@@ -61,6 +61,7 @@ import { DataTablePagination } from "../data-table-pagination";
 import { RowActions } from "../row-actions";
 import { WorkerEditForm } from "./worker-edit-form";
 import { WorkerStatusBadge } from "./worker-status-badge";
+import { safeAction } from "@/lib/safe-action";
 
 export type WorkerRow = {
   id: number;
@@ -119,7 +120,7 @@ export function WorkerTable({
 
   function run(worker: WorkerRow, action: WorkerAction) {
     startTransition(async () => {
-      const result = await setWorkerStatus(worker.id, action);
+      const result = await safeAction(() => setWorkerStatus(worker.id, action));
       if (result.ok) toast.success(ACTION_MESSAGES[action], { description: worker.fullName });
       else toast.error(result.error);
     });
@@ -128,7 +129,7 @@ export function WorkerTable({
   function openDetail(worker: WorkerRow) {
     setSelected(worker);
     setDetail(null);
-    void getWorkerDetail(worker.id).then((result) => {
+    void safeAction(() => getWorkerDetail(worker.id)).then((result) => {
       if (result.ok) setDetail(result.data);
       else toast.error(result.error);
     });
@@ -136,7 +137,7 @@ export function WorkerTable({
 
   function checkReniec(worker: WorkerRow) {
     startTransition(async () => {
-      const result = await refreshWorkerName(worker.id);
+      const result = await safeAction(() => refreshWorkerName(worker.id));
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -454,7 +455,7 @@ function BirthDateEditor({
   function save() {
     if (!value) return;
     startTransition(async () => {
-      const result = await updateWorkerBirthDate(workerId, value);
+      const result = await safeAction(() => updateWorkerBirthDate(workerId, value));
       if (!result.ok) {
         toast.error(result.error);
         return;

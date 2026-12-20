@@ -10,6 +10,7 @@ import { displayLocationName } from "@/domain/services/location-display";
 import { STORE_TIME_ZONE } from "@/domain/value-objects/store-time";
 import { usePagination } from "@/hooks/use-pagination";
 import { cn } from "@/lib/utils";
+import { requestIdsText } from "@/domain/services/transfer-request";
 
 const dateTimeFormat = new Intl.DateTimeFormat("es-PE", {
   dateStyle: "short",
@@ -47,7 +48,9 @@ export function ReceivedTransfersTable({ transfers }: { transfers: StockTransfer
                 <strong className="tabular-nums">{t.lines.length}</strong>{" "}
                 {t.lines.length === 1 ? "producto" : "productos"} ·{" "}
                 <strong className="tabular-nums">{units}</strong> unds
-                {t.requestId && <span className="block text-xs text-muted-foreground">📝 Pedido #{t.requestId}</span>}
+                {t.requestIds.length > 0 && (
+                  <span className="block text-xs text-muted-foreground">📝 {requestIdsText(t.requestIds)}</span>
+                )}
               </TableCell>
               <TableCell>
                 <Badge

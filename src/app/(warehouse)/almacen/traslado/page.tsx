@@ -1,35 +1,69 @@
 import { WarehouseIcon } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
-import { listPendingTransferRequestsUseCase } from "@/application/use-cases/inventory/transfer-requests";
-import { listTransfersUseCase } from "@/application/use-cases/inventory/transfer-stock";
-import { TRANSFER_STATUS_LABELS, type StockTransfer } from "@/domain/entities/receiving";
-import { displayLocationName } from "@/domain/services/location-display";
+import {
+  getRestockSuggestionsUseCase,
+  listPendingTransferRequestsUseCase,
+} from "@/application/use-cases/inventory/transfer-requests";
+import { restockTransferLines } from "@/domain/services/transfer-request";
 import { loadTransferFormData } from "@/components/admin/inventory/form-data";
-import { TransferRequestList } from "@/components/admin/inventory/transfer-request-list";
+import { TransferRequestPicker } from "@/components/admin/inventory/transfer-request-picker";
 import { TransferForm } from "@/components/admin/inventory/transfer-form";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { receivingRepository } from "@/infrastructure/repositories";
+import { inventoryRepository, receivingRepository } from "@/infrastructure/repositories";
 
 async function TransferContent({
   destinationId,
-  requestId,
+  requestIds,
+  free,
 }: {
   destinationId?: number;
-  requestId?: number;
+  // Chosen with ?pedidos=2,3 (or the old ?pedido=2).
+  requestIds: number[];
+  // "Sin pedido": don't open the most urgent request on its own.
+  free: boolean;
 }) {
-  const [{ products, destinations }, pending, transfers] = await Promise.all([
+  const [{ products, destinations }, pending] = await Promise.all([
     loadTransferFormData(),
     listPendingTransferRequestsUseCase(receivingRepository),
-    listTransfersUseCase(receivingRepository),
   ]);
-  const request = pending.find((r) => r.id === requestId);
+  // The ones chosen; else, unless a free transfer was chosen, every pending
+  // one for the point of the most urgent (they come sorted by priority), so
+  // they all go in one transfer. Only one point per transfer.
+  const chosen =
+    requestIds.length > 0
+      ? pending.filter((r) => requestIds.includes(r.id))
+      : free
+        ? []
+        : pending.filter((r) => r.toLocationId === pending[0]?.toLocationId);
+  const requests = chosen.filter((r) => r.toLocationId === chosen[0]?.toLocationId);
+  const request = requests[0];
+  // With no request: what is running out at the point, already listed.
+  const destination =
+    destinations.find((d) => d.id === destinationId) ??
+    destinations.find((d) => d.kind === "store") ??
+    destinations[0];
+  const suggestions =
+    !request && destination && products.length > 0
+      ? restockTransferLines(
+          (
+            await getRestockSuggestionsUseCase(
+              { inventory: inventoryRepository, receiving: receivingRepository },
+              destination.id,
+            )
+          ).items,
+          products,
+        )
+      : [];
+  const openIds = requests.map((r) => r.id);
   const list = (
-    <TransferRequestList
-      requests={pending.filter((r) => r.id !== request?.id)}
-      prepareHref={(id) => `/almacen/traslado?pedido=${id}`}
+    <TransferRequestPicker
+      key={openIds.join(",")}
+      requests={pending}
+      openIds={openIds}
+      basePath="/almacen/traslado"
     />
   );
   return products.length === 0 ? (
@@ -46,15 +80,24 @@ async function TransferContent({
   ) : (
     <div className="flex flex-col gap-4">
       {list}
-      <RecentTransfers transfers={transfers.slice(0, 5)} />
+      {request && (
+        <p className="text-sm text-muted-foreground">
+          ¿Llevas algo que nadie pidió?{" "}
+          <Link href="/almacen/traslado?libre=1" className="font-medium text-primary underline-offset-4 hover:underline">
+            Traslado sin pedido
+          </Link>
+        </p>
+      )}
       <TransferForm
-        // A fresh form for each request (its quantities and draft).
-        key={request?.id ?? "free"}
+        // A fresh form for each request or point (its quantities and draft).
+        key={request ? `requests-${openIds.join("-")}` : `free-${destination?.id ?? "none"}`}
         products={products}
         destinations={destinations}
-        initialDestinationId={destinationId}
+        initialDestinationId={destination?.id}
         doneHref="/almacen"
-        request={request}
+        requests={requests}
+        suggestions={suggestions}
+        destinationHref="/almacen/traslado?libre=1&a="
       />
     </div>
   );
@@ -63,45 +106,19 @@ async function TransferContent({
 export default async function WarehouseTransferPage({
   searchParams,
 }: PageProps<"/almacen/traslado">) {
-  const { a, pedido } = await searchParams;
+  const { a, pedido, pedidos, libre } = await searchParams;
   const destinationId = Number(Array.isArray(a) ? a[0] : a) || undefined;
-  const requestId = Number(Array.isArray(pedido) ? pedido[0] : pedido) || undefined;
+  const requestIds = [pedidos, pedido]
+    .flat()
+    .flatMap((value) => (value ?? "").split(","))
+    .map(Number)
+    .filter((id) => Number.isInteger(id) && id > 0);
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-2">
-        <h1 className="font-heading text-xl font-semibold">Trasladar a un punto</h1>
-      </div>
       <Suspense fallback={<Skeleton className="h-96 rounded-xl" />}>
-        <TransferContent destinationId={destinationId} requestId={requestId} />
+        <TransferContent destinationId={destinationId} requestIds={requestIds} free={Boolean(libre)} />
       </Suspense>
     </div>
   );
 }
 
-const STATUS_ICON = { in_transit: "🚚", received: "✅", received_with_shortage: "⚠️" } as const;
-
-// The keeper's last transfers: still on their way, or checked by the till.
-function RecentTransfers({ transfers }: { transfers: StockTransfer[] }) {
-  if (transfers.length === 0) return null;
-  return (
-    <details className="rounded-xl border p-3 text-sm">
-      <summary className="cursor-pointer font-medium">
-        Últimos traslados
-        {transfers.some((t) => t.status === "in_transit") && " · hay en camino"}
-      </summary>
-      <ul className="mt-2 flex flex-col gap-1">
-        {transfers.map((t) => (
-          <li key={t.id} className="flex justify-between gap-2">
-            <span className="truncate">
-              #{t.id} a {displayLocationName(t.toName)} ·{" "}
-              {t.lines.reduce((sum, l) => sum + l.units, 0)} und
-            </span>
-            <span className="shrink-0 text-muted-foreground">
-              {STATUS_ICON[t.status]} {TRANSFER_STATUS_LABELS[t.status]}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
-}

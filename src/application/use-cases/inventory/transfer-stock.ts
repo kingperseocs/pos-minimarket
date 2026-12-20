@@ -22,6 +22,8 @@ export async function transferStockUseCase(
   actorId: number,
 ) {
   const data = transferSchema.parse(input);
+  // Every request this transfer closes, once each.
+  const requestIds = [...new Set([...(data.requestIds ?? []), ...(data.requestId ? [data.requestId] : [])])];
   const [presentations, locations, stock] = await Promise.all([
     repos.presentations.listAll(),
     repos.inventory.listLocations(),
@@ -79,14 +81,14 @@ export async function transferStockUseCase(
     toLocationId: destination.id,
     note: data.note,
     actorId,
-    requestId: data.requestId ?? null,
+    requestIds,
   });
   await repos.audit.record({
     type: "transfer_dispatched",
     actorId,
     payload: {
       transferId: result.id,
-      requestId: data.requestId ?? null,
+      requestIds,
       toLocationId: destination.id,
       lines: totals.size,
       units: [...totals.values()].reduce((sum, units) => sum + units, 0),
@@ -99,4 +101,16 @@ export async function transferStockUseCase(
 
 export function listTransfersUseCase(repo: ReceivingRepository) {
   return repo.listTransfers(100);
+}
+
+export const TRANSFER_HISTORY_PAGE_SIZE = 10;
+
+// One page of the transfer history. A page past the end shows the last one.
+export async function listTransferHistoryUseCase(repo: ReceivingRepository, requestedPage: number) {
+  const pageSize = TRANSFER_HISTORY_PAGE_SIZE;
+  const page = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const { transfers, total } = await repo.pageTransfers((page - 1) * pageSize, pageSize);
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  if (page > pageCount) return listTransferHistoryUseCase(repo, pageCount);
+  return { transfers, total, page, pageCount, pageSize };
 }

@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { safeAction } from "@/lib/safe-action";
 
 export type CorrectionReviewView = {
   id: number;
@@ -37,7 +38,7 @@ export function ReviewCorrectionDialog({ correction }: { correction: CorrectionR
   function handleReview(approve: boolean) {
     setError(null);
     startTransition(async () => {
-      const result = await reviewCorrection({ id: correction.id, approve, note });
+      const result = await safeAction(() => reviewCorrection({ id: correction.id, approve, note }));
       if (!result.ok) return setError(result.error);
       toast.success(approve ? "Corrección aprobada" : "Corrección rechazada");
       setOpen(false);

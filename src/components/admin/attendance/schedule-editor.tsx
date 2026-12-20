@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { DEFAULT_EARLY_MIN, DEFAULT_TOLERANCE_MIN, type WorkSchedule } from "@/domain/entities/attendance";
 import { WEEK_ORDER, WEEKDAY_LABELS } from "@/domain/services/attendance";
 import { cn } from "@/lib/utils";
+import { safeAction } from "@/lib/safe-action";
 
 type DayRow = {
   weekday: number;
@@ -66,7 +67,7 @@ export function ScheduleEditor({
   function handleSave() {
     setError(null);
     startTransition(async () => {
-      const result = await saveSchedule({
+      const result = await safeAction(() => saveSchedule({
         userId: person.id,
         days: rows
           .filter((r) => r.works)
@@ -77,7 +78,7 @@ export function ScheduleEditor({
             toleranceMin,
             earlyMin,
           })),
-      });
+      }));
       if (!result.ok) return setError(result.error);
       toast.success(`Horario de ${person.name} guardado`);
     });

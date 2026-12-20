@@ -1,4 +1,5 @@
 import { TableIcon } from "lucide-react";
+import { InfoHint } from "@/components/info-hint";
 import { cn } from "@/lib/utils";
 
 // Every chart answers a question in its title and says the answer in one
@@ -11,10 +12,13 @@ export function ChartCard({
   children,
   table,
   legend,
+  about,
   className,
 }: {
   title: string;
   takeaway?: React.ReactNode;
+  // What the chart measures, behind the (i) next to the title.
+  about?: React.ReactNode;
   children: React.ReactNode;
   table?: React.ReactNode;
   legend?: React.ReactNode;
@@ -28,7 +32,14 @@ export function ChartCard({
       )}
     >
       <header className="flex flex-col gap-1">
-        <h3 className="font-heading text-base font-semibold">{title}</h3>
+        <div className="flex items-center gap-1">
+          <h3 className="min-w-0 flex-1 font-heading text-base font-semibold">{title}</h3>
+          {about && (
+            <InfoHint title={title} label={`Qué significa ${title}`}>
+              {about}
+            </InfoHint>
+          )}
+        </div>
         {takeaway && <p className="text-sm text-muted-foreground">{takeaway}</p>}
       </header>
       {legend}

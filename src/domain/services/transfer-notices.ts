@@ -10,13 +10,19 @@ import {
 import { displayLocationName } from "./location-display";
 import { escapeHtml } from "./notifications";
 import { noticeTime, shortList, totalLine } from "./reception-notices";
-import { requestGaps } from "./transfer-request";
+import {
+  highestPriority,
+  mergeRequestLines,
+  requestGaps,
+  requestIdsText,
+  requestLineText,
+} from "./transfer-request";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const units = (n: number) => plural(n, "unidad", "unidades");
 
 // "🔴 prioridad alta".
-const priorityText = (request: TransferRequest) =>
+const priorityText = (request: Pick<TransferRequest, "priority">) =>
   `${TRANSFER_REQUEST_PRIORITY_ICONS[request.priority]} prioridad ${TRANSFER_REQUEST_PRIORITY_LABELS[request.priority].toLowerCase()}`;
 
 function totals(transfer: StockTransfer, field: "units" | "received") {
@@ -29,13 +35,16 @@ function totals(transfer: StockTransfer, field: "units" | "received") {
 // 🔁 Traslado #34 · Almacén-Home → Corpac-Hco, who sent it and when, the
 // first 5 products and the total. For the kiosk: "👀 revísalo"; with the
 // admin's request: what was sent short of it.
-export function transferDispatchedNotice(transfer: StockTransfer, request?: TransferRequest | null) {
+export function transferDispatchedNotice(transfer: StockTransfer, requests: TransferRequest[] = []) {
   const from = escapeHtml(displayLocationName(transfer.fromName));
   const to = escapeHtml(displayLocationName(transfer.toName));
   const by = transfer.createdByName ? escapeHtml(transfer.createdByName) : "—";
-  const origin = request ? ` · Pedido #${request.id} (${priorityText(request)})` : "";
+  const priority = highestPriority(requests.map((r) => r.priority));
+  const origin = priority
+    ? ` · ${requestIdsText(requests.map((r) => r.id))} (${priorityText({ priority })})`
+    : "";
   const lines = transfer.lines.map((line) => ({ name: line.productName, units: line.units }));
-  const gaps = request ? requestGaps(request.lines, transfer.lines) : [];
+  const gaps = requests.length > 0 ? requestGaps(mergeRequestLines(requests), transfer.lines) : [];
   const parts = [
     `🔁 <b>Traslado #${transfer.id} · ${from} → ${to}</b>`,
     `Por: ${by} · ${noticeTime(transfer.createdAt)}${origin}`,
@@ -63,7 +72,7 @@ export function transferRequestedNotice(request: TransferRequest) {
   const total = request.lines.reduce((sum, line) => sum + line.units, 0);
   const lines = request.lines
     .slice(0, 15)
-    .map((line) => `• ${escapeHtml(line.productName)} × ${line.units}`);
+    .map((line) => `• ${escapeHtml(line.productName)} × ${escapeHtml(requestLineText(line))}`);
   if (request.lines.length > 15) lines.push(`• y ${request.lines.length - 15} más…`);
   const note = request.note ? `\n📝 ${escapeHtml(request.note)}` : "";
   return (

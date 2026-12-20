@@ -7,8 +7,10 @@ import {
   approveReviewedDocument,
   canApprove,
   canReissue,
+  canRelease,
   refreshDocumentStatus,
   reissueRejectedDocument,
+  releaseReviewedDocument,
   retryDocument,
 } from "@/application/use-cases/e-invoicing/manage-document";
 import {
@@ -87,6 +89,16 @@ export async function approveDocument(id: number, customer: unknown) {
   });
 }
 
+// A document held for its discount or rounding (D-19, D-20) is emitted.
+export async function releaseDocument(id: number) {
+  return runDataAction<IssueOutcome>(async () => {
+    await requireAdmin();
+    const outcome = await releaseReviewedDocument(eInvoicingDeps, idSchema.parse(id));
+    revalidateDocuments();
+    return outcome;
+  });
+}
+
 export async function reissueDocument(id: number) {
   return runDataAction<IssueOutcome>(async () => {
     await requireAdmin();
@@ -160,6 +172,7 @@ export interface DocumentDetail {
   admin: {
     canRetry: boolean;
     canApprove: boolean;
+    canRelease: boolean;
     canReissue: boolean;
     reviewReasons: string[];
     lastError: string | null;
@@ -201,6 +214,7 @@ export async function getDocumentDetail(id: number) {
         ? {
             canRetry: doc.status === "failed" || doc.status === "queued",
             canApprove: canApprove(doc),
+            canRelease: canRelease(doc),
             canReissue: canReissue(doc),
             reviewReasons: doc.reviewReasons,
             lastError: doc.lastError,

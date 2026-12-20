@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { type EInvoicingSettings, IGV_AFFECTATION_LABELS } from "@/domain/entities/sale-document";
+import { safeAction } from "@/lib/safe-action";
 
 const SERIES: { key: keyof EInvoicingSettings; label: string }[] = [
   { key: "boletaSeries", label: "Boletas" },
@@ -38,7 +39,7 @@ export function SettingsForm({ initial }: { initial: EInvoicingSettings }) {
       onSubmit={(e) => {
         e.preventDefault();
         startTransition(async () => {
-          const result = await updateInvoicingSettings(values);
+          const result = await safeAction(() => updateInvoicingSettings(values));
           if (!result.ok) {
             toast.error(result.error);
             return;

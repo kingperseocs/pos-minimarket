@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { AttendanceField } from "@/domain/entities/attendance";
 import { STORE_UTC_OFFSET } from "@/domain/value-objects/store-time";
+import { safeAction } from "@/lib/safe-action";
 
 // The admin fixes a mark with a reason. The original value is kept and the
 // workday shows "corrected" from then on.
@@ -52,12 +53,12 @@ export function CorrectMarkDialog({
     if (!time) return setError("Escribe la hora");
     setError(null);
     startTransition(async () => {
-      const result = await correctAttendance({
+      const result = await safeAction(() => correctAttendance({
         attendanceId,
         field,
         newValue: `${date}T${time}:00${STORE_UTC_OFFSET}`,
         reason,
-      });
+      }));
       if (!result.ok) return setError(result.error);
       toast.success("Marca corregida");
       setOpen(false);

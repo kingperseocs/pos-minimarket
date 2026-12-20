@@ -32,6 +32,7 @@ import {
   PROMO_PERCENT_MIN,
 } from "@/domain/entities/promo-discount";
 import { formatSoles } from "@/lib/money";
+import { safeAction } from "@/lib/safe-action";
 
 export type EditablePromoDiscount = {
   id: number;
@@ -104,8 +105,8 @@ export function PromoDiscountForm({
 
     startTransition(async () => {
       const result = discount
-        ? await renamePromoDiscount({ id: discount.id, name })
-        : await createPromoDiscount({ name, percent });
+        ? await safeAction(() => renamePromoDiscount({ id: discount.id, name }))
+        : await safeAction(() => createPromoDiscount({ name, percent }));
 
       if (!result.ok) {
         setError(result.error);

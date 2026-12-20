@@ -33,6 +33,7 @@ import { PRESENTATION_NAME_SUGGESTIONS } from "@/domain/services/presentations";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { DeactivateButton } from "./deactivate-button";
 import { DraftControls, toastCleared } from "./form-dialog";
+import { safeAction } from "@/lib/safe-action";
 
 // Select value for "contains units directly" (presentation ids are numbers).
 const UNIT = "unit";
@@ -135,8 +136,8 @@ export function PresentationsDialog({
       };
       const result =
         editingId === null
-          ? await createPresentation(input)
-          : await updatePresentation(editingId, input);
+          ? await safeAction(() => createPresentation(input))
+          : await safeAction(() => updatePresentation(editingId, input));
       if (!result.ok) {
         setError(result.error);
         return;
@@ -150,7 +151,7 @@ export function PresentationsDialog({
 
   function toggle(p: Presentation) {
     startTransition(async () => {
-      const result = await setPresentationActive(p.id, !p.isActive);
+      const result = await safeAction(() => setPresentationActive(p.id, !p.isActive));
       if (!result.ok) toast.error(result.error);
     });
   }

@@ -24,6 +24,7 @@ import { usePagination } from "@/hooks/use-pagination";
 import { cn } from "@/lib/utils";
 import { DataTable, ID_COLUMN, IdCell } from "../data-table";
 import { DataTablePagination } from "../data-table-pagination";
+import { safeAction } from "@/lib/safe-action";
 
 export type StockLevelsRow = {
   productId: number;
@@ -136,7 +137,7 @@ export function StockLevelsTable({
       return { productId: row.productId, minStock: draft.min.trim(), criticalStock: draft.critical.trim() };
     });
     startTransition(async () => {
-      const result = await updateStockLevels(input);
+      const result = await safeAction(() => updateStockLevels(input));
       if (!result.ok) {
         toast.error(result.error);
         return;

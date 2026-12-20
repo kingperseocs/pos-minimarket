@@ -18,6 +18,7 @@ import {
 import { BadgePhotoPicker } from "@/components/badge-photo-picker";
 import { cn } from "@/lib/utils";
 import { FORM_DIALOG_CONTENT, FormDialogBody, FormDialogFooter, FormDialogHeader } from "../form-dialog";
+import { safeAction } from "@/lib/safe-action";
 
 export interface EditableWorker {
   id: number;
@@ -88,14 +89,14 @@ export function WorkerEditForm({ worker, handle }: { worker: EditableWorker; han
       return;
     }
     startTransition(async () => {
-      const result = await updateWorker({
+      const result = await safeAction(() => updateWorker({
         workerId: worker.id,
         dni,
         fullName,
         company,
         birthDate,
         badgePhotoKey: photo?.key,
-      });
+      }));
       if (!result.ok) {
         toast.error(result.error);
         return;

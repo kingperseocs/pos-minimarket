@@ -41,6 +41,9 @@ export type InventoryRow = {
   lots: StockLot[];
   // Units left the Almacén on their way to the kiosk, not yet received.
   inTransit?: number;
+  // Of the kiosk's units, those on the counter (mostrador); the rest are in
+  // its backroom.
+  counter?: number;
 };
 
 // The Tienda and the Almacén are judged against the minimum; machines aren't
@@ -172,6 +175,14 @@ export function InventoryTable({
                   <span className={cn(state && STOCK_TONE[state].text)}>
                     <Quantity value={row.trackStock ? row.byLocation[l.id] : undefined} />
                   </span>
+                  {l.kind === "store" && row.trackStock && (row.byLocation[l.id] ?? 0) > 0 && (
+                    <span
+                      className="block text-xs whitespace-nowrap text-muted-foreground"
+                      title="La caja vende solo lo del mostrador; lo demás espera en el depósito de la tienda"
+                    >
+                      {row.counter ?? 0} mostrador · {Math.max(row.byLocation[l.id] ?? 0, 0) - (row.counter ?? 0)} depósito
+                    </span>
+                  )}
                   {l.kind === "store" && (row.inTransit ?? 0) > 0 && (
                     <span
                       className="block text-xs whitespace-nowrap text-sky-700 dark:text-sky-400"

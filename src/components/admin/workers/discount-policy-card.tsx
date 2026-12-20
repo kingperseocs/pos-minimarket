@@ -17,6 +17,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatSoles } from "@/lib/money";
+import { safeAction } from "@/lib/safe-action";
 
 export type PolicyView = {
   maxDiscountedUnitsPerDay: number;
@@ -124,13 +125,13 @@ function PolicyDialog({
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     startTransition(async () => {
-      const result = await updateDiscountPolicy({
+      const result = await safeAction(() => updateDiscountPolicy({
         maxDiscountedUnitsPerDay: Number(units),
         pointsPerSol: Number(points),
         redeemPointsPerSol: Number(redeemRate),
         minRedeemPoints: Number(redeemMin),
         birthdayGiftMaxAmount: Number(gift),
-      });
+      }));
       if (!result.ok) {
         toast.error(result.error);
         return;

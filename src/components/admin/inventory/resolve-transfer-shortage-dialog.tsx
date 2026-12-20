@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { TransferShortageResolution } from "@/domain/entities/receiving";
+import { safeAction } from "@/lib/safe-action";
 
 const OPTIONS: { value: TransferShortageResolution; label: string; help: string }[] = [
   {
@@ -60,7 +61,7 @@ export function ResolveTransferShortageDialog({
     event.preventDefault();
     setError(null);
     startTransition(async () => {
-      const result = await resolveTransferShortage({ itemId, status, note });
+      const result = await safeAction(() => resolveTransferShortage({ itemId, status, note }));
       if (!result.ok) {
         setError(result.error);
         return;

@@ -3,6 +3,7 @@
 import { AlertTriangleIcon, SearchIcon, ShoppingBasketIcon, ShoppingCartIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,6 @@ import {
 import {
   CatalogAge,
   ScanFlash,
-  ScannerStatus,
   useScanFlash,
 } from "@/components/scanner/scanner-status";
 import { buildBarcodeIndex } from "@/domain/services/barcode-scan";
@@ -34,6 +34,8 @@ import { useCart } from "@/hooks/use-cart";
 import { useCatalogRefresh } from "@/hooks/use-catalog-refresh";
 import { useLocalSales } from "@/hooks/use-local-sales";
 import { useScanner } from "@/hooks/use-scanner";
+import { useCameraSupport } from "@/hooks/use-camera-scanner";
+import { CameraButton, CameraScanner } from "@/components/scanner/camera-scanner";
 import { useCashShift } from "@/hooks/use-cash-shift";
 import { enqueueSale } from "@/infrastructure/offline/queue";
 import { runSync } from "@/infrastructure/offline/sync-engine";
@@ -67,8 +69,10 @@ type Product = {
   categoryIcon: string | null;
   priceSale: number;
   imageUrl?: string | null;
-  // Units in the Tienda when the catalog was loaded, and its levels.
+  // Units on the counter (mostrador) when the catalog was loaded, its
+  // levels, and what waits in the backroom.
   storeUnits?: number;
+  backroomUnits?: number;
   minStock?: number;
   criticalStock?: number;
 };
@@ -137,6 +141,7 @@ export function PosScreen({
   // this tab was open.
   useCatalogRefresh(catalogAt);
   // Sales charged since the catalog loaded, so the shelf count drops at once.
+  const router = useRouter();
   const localSales = useLocalSales(catalogAt);
 
   // Checked when charging too: a till left open past midnight must not
@@ -462,12 +467,21 @@ export function PosScreen({
     product: Parameters<typeof cart.addItem>[0],
     source: CaptureSource = "manual",
   ) {
-    // Nothing left on the shelf (the basket holds the rest): not added.
+    // Nothing left on the counter (the basket holds the rest): not added.
     if ((stockOf.get(product.id)?.units ?? 0) <= 0) {
-      toast.warning(`${product.name}: no queda en Corpac-Hco`, {
-        id: `no-stock-${product.id}`,
-        description: "Pide un traslado a Almacén-Home.",
-      });
+      const backroom = products.find((p) => p.id === product.id)?.backroomUnits ?? 0;
+      if (backroom > 0) {
+        toast.warning(`${product.name}: no queda en el mostrador`, {
+          id: `no-stock-${product.id}`,
+          description: `Hay ${backroom} en el depósito: pásalos al mostrador para venderlos.`,
+          action: { label: "Pasar al mostrador", onClick: () => router.push(`/pos/mostrador?p=${product.id}`) },
+        });
+      } else {
+        toast.warning(`${product.name}: no queda en Corpac-Hco`, {
+          id: `no-stock-${product.id}`,
+          description: "Pídelo a Almacén-Home en Traslados.",
+        });
+      }
       return;
     }
     cart.addItem(product, source);
@@ -492,38 +506,39 @@ export function PosScreen({
   );
   const feedback = useScanFlash();
 
-  // The ring reader at the till: a scan adds the unit to the basket. Paused
-  // while a dialog (charge, worker) has the cashier's attention.
-  const { lastScanAt } = useScanner(
-    (code, source) => {
-      const target = barcodes.get(code);
-      if (target?.kind === "unit") {
-        const product = products.find((p) => p.id === target.productId);
-        if (product) {
-          handleSelect(product, source);
-          feedback.ok();
-          return;
-        }
-      }
-      feedback.fail();
-      if (target?.kind === "presentation") {
-        const box = boxCodes.find((b) => b.id === target.presentationId);
-        const product = products.find((p) => p.id === target.productId);
-        toast.warning(`Ese es el código del ${box?.name ?? "empaque"}`, {
-          id: "scan-box",
-          description: `En caja se cobra por unidad: escanea ${product ? `la unidad de ${product.name}` : "la unidad"}.`,
-        });
+  // A scan adds the unit to the basket. Paused while a dialog (charge,
+  // worker) has the cashier's attention.
+  const scanEnabled =
+    !checkoutOpen && !workerDialogOpen && !redeemDialogOpen && chargedSale === null;
+  const cameraSupport = useCameraSupport();
+  const [cameraOpen, setCameraOpen] = useState(false);
+  function handleCode(code: string, source: CaptureSource) {
+    const target = barcodes.get(code);
+    if (target?.kind === "unit") {
+      const product = products.find((p) => p.id === target.productId);
+      if (product) {
+        handleSelect(product, source);
+        feedback.ok();
         return;
       }
-      toast.error("Código no registrado", {
-        id: "scan-unknown",
-        description: `${code}. Búscalo por nombre y avisa al administrador para que lo registre.`,
+    }
+    feedback.fail();
+    if (target?.kind === "presentation") {
+      const box = boxCodes.find((b) => b.id === target.presentationId);
+      const product = products.find((p) => p.id === target.productId);
+      toast.warning(`Ese es el código del ${box?.name ?? "empaque"}`, {
+        id: "scan-box",
+        description: `En caja se cobra por unidad: escanea ${product ? `la unidad de ${product.name}` : "la unidad"}.`,
       });
-    },
-    {
-      enabled: !checkoutOpen && !workerDialogOpen && !redeemDialogOpen && chargedSale === null,
-    },
-  );
+      return;
+    }
+    toast.error("Código no registrado", {
+      id: "scan-unknown",
+      description: `${code}. Búscalo por nombre y avisa al administrador para que lo registre.`,
+    });
+  }
+  // A computer's keyboard: a code typed + Enter with nothing focused.
+  useScanner(handleCode, { enabled: scanEnabled });
 
   function increaseQty(id: number) {
     setLineQuantity(id, (cart.items.find((i) => i.productId === id)?.quantity ?? 0) + 1);
@@ -567,12 +582,27 @@ export function PosScreen({
             <div className="flex items-center gap-1.5">
               <ExpiryReminder items={shelfExpiry} todayKey={todayKey} />
               <CatalogAge generatedAt={catalogAt} />
-              <ScannerStatus lastScanAt={lastScanAt} />
               <OfflineIndicator />
               <PosHelp />
             </div>
+            {cameraSupport === "supported" && (
+              <CameraButton
+                open={cameraOpen}
+                onToggle={() => setCameraOpen((value) => !value)}
+              />
+            )}
           </div>
         </div>
+        {cameraSupport === "supported" && cameraOpen && (
+          <div className="border-b p-2">
+            <CameraScanner
+              onScan={(code) => {
+                if (scanEnabled) handleCode(code, "scan");
+              }}
+              onClose={() => setCameraOpen(false)}
+            />
+          </div>
+        )}
         {runningLow.length > 0 && (
           <div className="flex items-center gap-2 border-b px-4 py-2">
             <button

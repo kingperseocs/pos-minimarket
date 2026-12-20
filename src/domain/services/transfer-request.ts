@@ -1,10 +1,41 @@
 import type { TransferRequestLine, TransferRequestPriority } from "../entities/receiving";
+import { packBaseName, pluralPack, unitsLabel } from "./packaging-description";
 
 // How much to ask for a product running low at the kiosk: enough to reach
 // twice its minimum, never more than the Almacén has. 0 = nothing to ask.
 export function suggestTransferUnits(atPoint: number, minStock: number, available: number) {
   if (minStock <= 0 || available <= 0 || atPoint > minStock) return 0;
   return Math.min(available, Math.max(1, minStock * 2 - Math.max(atPoint, 0)));
+}
+
+// The suggested units said in the pack the Almacén moves: the biggest pack
+// that fits whole in the suggestion ("2 Cajas" rather than 48 units), never
+// more than the Almacén holds. No pack fits = in units.
+export function suggestPresentation(
+  suggestedUnits: number,
+  available: number,
+  packs: { id: number; unitsTotal: number }[],
+): { presentationId: number | null; quantity: number } {
+  const units = Math.max(0, Math.min(suggestedUnits, available));
+  const fitting = packs
+    .filter((p) => p.unitsTotal > 1 && p.unitsTotal <= units)
+    .sort((a, b) => b.unitsTotal - a.unitsTotal);
+  for (const pack of fitting) {
+    const quantity = Math.min(
+      Math.round(suggestedUnits / pack.unitsTotal),
+      Math.floor(available / pack.unitsTotal),
+    );
+    if (quantity >= 1) return { presentationId: pack.id, quantity };
+  }
+  return { presentationId: null, quantity: units };
+}
+
+// "2 Cajas (48 unds)" when asked in a pack, else "48 unds".
+export function requestLineText(line: Pick<TransferRequestLine, "units" | "presentationName" | "quantity">) {
+  if (line.presentationName && line.quantity) {
+    return `${line.quantity} ${pluralPack(packBaseName(line.presentationName), line.quantity)} (${unitsLabel(line.units)})`;
+  }
+  return unitsLabel(line.units);
 }
 
 export interface RequestGap {
@@ -15,7 +46,7 @@ export interface RequestGap {
 
 // What was dispatched short of the request (or not at all), for the notice.
 export function requestGaps(
-  requested: TransferRequestLine[],
+  requested: Pick<TransferRequestLine, "productId" | "productName" | "units">[],
   sent: { productId: number; units: number }[],
 ): RequestGap[] {
   const sentBy = new Map<number, number>();
@@ -92,5 +123,73 @@ export function sortRequests<T extends { priority: TransferRequestPriority; crea
     (a, b) =>
       PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] ||
       new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+  );
+}
+
+export interface SuggestedTransferLine {
+  productId: number;
+  presentationId: number | null;
+  quantity: number;
+}
+
+// What the keeper should carry with no request in hand: each product running
+// out at the point that can be sent now (not already asked for, on its way or
+// missing in the Almacén), in the pack the Almacén moves. Most urgent first.
+export function restockTransferLines(
+  items: RestockItem[],
+  products: { id: number; available: number; presentations: { id: number; unitsTotal: number }[] }[],
+): SuggestedTransferLine[] {
+  const urgency: Record<RestockItem["state"], number> = { out: 0, critical: 1, low: 2 };
+  return [...items]
+    .filter((item) => !item.blocked && item.suggested > 0)
+    .sort((a, b) => urgency[a.state] - urgency[b.state])
+    .flatMap((item) => {
+      const product = products.find((p) => p.id === item.productId);
+      if (!product || product.available <= 0) return [];
+      const pick = suggestPresentation(item.suggested, product.available, product.presentations);
+      return pick.quantity > 0 ? [{ productId: item.productId, ...pick }] : [];
+    });
+}
+
+// Several requests prepared as one transfer: one line per product. Asked in
+// the same pack every time, the packs add up ("1 Caja" + "2 Cajas" = 3 Cajas);
+// otherwise the units do.
+export function mergeRequestLines(requests: { lines: TransferRequestLine[] }[]): TransferRequestLine[] {
+  const merged = new Map<number, TransferRequestLine>();
+  for (const line of requests.flatMap((r) => r.lines)) {
+    const prev = merged.get(line.productId);
+    if (!prev) {
+      merged.set(line.productId, { ...line });
+      continue;
+    }
+    const samePack =
+      prev.presentationId !== null &&
+      prev.presentationId === line.presentationId &&
+      prev.quantity !== null &&
+      line.quantity !== null;
+    merged.set(line.productId, {
+      ...prev,
+      units: prev.units + line.units,
+      presentationId: samePack ? prev.presentationId : null,
+      presentationName: samePack ? prev.presentationName : null,
+      quantity: samePack ? (prev.quantity ?? 0) + (line.quantity ?? 0) : null,
+    });
+  }
+  return [...merged.values()];
+}
+
+// "Pedido #4" / "Pedidos #2, #3 y #4".
+export function requestIdsText(ids: number[]) {
+  if (ids.length === 0) return "";
+  const tags = ids.map((id) => `#${id}`);
+  if (tags.length === 1) return `Pedido ${tags[0]}`;
+  return `Pedidos ${tags.slice(0, -1).join(", ")} y ${tags[tags.length - 1]}`;
+}
+
+// The most urgent of several requests' priorities (null without any).
+export function highestPriority(priorities: TransferRequestPriority[]): TransferRequestPriority | null {
+  return priorities.reduce<TransferRequestPriority | null>(
+    (best, p) => (best === null || PRIORITY_ORDER[p] < PRIORITY_ORDER[best] ? p : best),
+    null,
   );
 }

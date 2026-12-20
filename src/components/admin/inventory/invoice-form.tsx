@@ -34,6 +34,7 @@ import { useFormDraft } from "@/hooks/use-form-draft";
 import { formatSoles } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import type { ReceiptPresentationOption, ReceiptProductOption } from "./receipt-form";
+import { safeAction } from "@/lib/safe-action";
 
 const UNIT = "unit";
 
@@ -164,7 +165,7 @@ export function InvoiceForm({
     event.preventDefault();
     setError(null);
     startTransition(async () => {
-      const result = await registerInvoice({
+      const result = await safeAction(() => registerInvoice({
         receiptId,
         docType,
         docNumber: docType === "ninguno" ? null : docNumber,
@@ -177,7 +178,7 @@ export function InvoiceForm({
           discountPercent: line.isBonus ? 0 : line.discountPercent,
           isBonus: line.isBonus,
         })),
-      });
+      }));
       if (!result.ok) {
         setError(result.error);
         return;

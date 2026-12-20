@@ -94,6 +94,8 @@ const productFields = z.object({
   // Units at or under which it is "crítico" (orange); blank = the category's.
   // Checked against the effective minimum by the use case.
   criticalStock: optionalStockLevelSchema("stock crítico"),
+  // Units its kiosk counter (mostrador) should hold; blank = the category's.
+  counterMin: optionalStockLevelSchema("mínimo de mostrador"),
   // null removes the image; omitted leaves it unchanged on update.
   imageUrl: productImageUrl.nullable().optional(),
   // What one unit holds ("31.5 g"). Blank = not entered.

@@ -133,6 +133,16 @@ export const stockMovementTypeEnum = pgEnum("stock_movement_type", [
   "waste",
   "supplier_return",
 ]);
+// What moved units on the kiosk's counter (mostrador): the cashier putting
+// them out or back, sales, voided sales, and corrections when the kiosk's
+// total drops under what the counter held (counts, waste, returns).
+export const counterMovementTypeEnum = pgEnum("counter_movement_type", [
+  "to_counter",
+  "to_backroom",
+  "sale",
+  "sale_void",
+  "adjustment",
+]);
 // How a line's product was identified (barcode reader or by hand); null on
 // lines recorded before the reader existed.
 export const captureSourceEnum = pgEnum("capture_source", ["scan", "manual"]);
@@ -273,6 +283,10 @@ export const categories = pgTable(
     // At or under it the product is "crítico" (orange). Products may
     // override; null = half the minimum.
     criticalStock: integer("critical_stock"),
+    // Units the kiosk's counter (mostrador) should hold; under it the
+    // cashier is told to bring more from the backroom. Products may
+    // override; null = 1 (only when the counter runs out).
+    counterMin: integer("counter_min"),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -291,6 +305,7 @@ export const categories = pgTable(
     }),
     index("categories_parent_idx").on(table.parentId),
     check("categories_min_stock_valid", sql`${table.minStock} >= 0`),
+    check("categories_counter_min_valid", sql`${table.counterMin} is null or ${table.counterMin} >= 0`),
     check(
       "categories_critical_stock_valid",
       sql`${table.criticalStock} is null or (${table.criticalStock} >= 0 and ${table.criticalStock} < ${table.minStock})`,
@@ -339,6 +354,8 @@ export const products = pgTable(
     // Overrides the category's critical_stock; null = follow the category.
     // Kept under the effective minimum by the application.
     criticalStock: integer("critical_stock"),
+    // Overrides the category's counter_min; null = follow the category.
+    counterMin: integer("counter_min"),
     imageUrl: text("image_url"),
     // What one unit holds, from the supplier's catalog ("31.5 g"). Both or
     // neither. Informative: the till always sells whole units.
@@ -364,6 +381,7 @@ export const products = pgTable(
     ),
     check("products_min_stock_valid", sql`${table.minStock} is null or ${table.minStock} >= 0`),
     check("products_critical_stock_valid", sql`${table.criticalStock} is null or ${table.criticalStock} >= 0`),
+    check("products_counter_min_valid", sql`${table.counterMin} is null or ${table.counterMin} >= 0`),
   ],
 );
 
@@ -1308,14 +1326,15 @@ export const transferRequests = pgTable(
     priority: transferRequestPriorityEnum("priority").notNull().default("medium"),
     requestedBy: integer("id_requested_by").references(() => users.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    // The transfer that fulfilled it (one request, one dispatch).
-    transferId: integer("id_transfer")
-      .unique()
-      .references(() => stockTransfers.id),
+    // The transfer that fulfilled it (one dispatch may close several).
+    transferId: integer("id_transfer").references(() => stockTransfers.id),
     closedBy: integer("id_closed_by").references(() => users.id),
     closedAt: timestamp("closed_at", { withTimezone: true }),
   },
-  (table) => [index("transfer_requests_status_idx").on(table.status)],
+  (table) => [
+    index("transfer_requests_status_idx").on(table.status),
+    index("transfer_requests_transfer_idx").on(table.transferId),
+  ],
 );
 
 export const transferRequestItems = pgTable(
@@ -1328,9 +1347,25 @@ export const transferRequestItems = pgTable(
     productId: integer("id_product")
       .notNull()
       .references(() => products.id),
+    // Always the total in units: what is checked against the Almacén.
     units: integer("units").notNull(),
+    // How the admin asked for it ("2 Cajas"); null = in units.
+    presentationId: integer("id_presentation"),
+    quantity: integer("quantity"),
   },
-  (table) => [check("transfer_request_items_units_positive", sql`${table.units} > 0`)],
+  (table) => [
+    check("transfer_request_items_units_positive", sql`${table.units} > 0`),
+    // Named explicitly: the generated name exceeds Postgres' 63 chars.
+    foreignKey({
+      name: "transfer_request_items_presentation_fk",
+      columns: [table.presentationId],
+      foreignColumns: [productPresentations.id],
+    }),
+    check(
+      "transfer_request_items_presentation_qty",
+      sql`(${table.presentationId} IS NULL) = (${table.quantity} IS NULL) AND (${table.quantity} IS NULL OR ${table.quantity} > 0)`,
+    ),
+  ],
 );
 
 // Dated lots that left the Almacén with an item, waiting to enter the
@@ -1356,11 +1391,49 @@ export const stockLevels = pgTable(
       .notNull()
       .references(() => locations.id),
     quantity: integer("quantity").notNull().default(0),
+    // Of quantity, the units on the kiosk's counter (mostrador), the only
+    // ones the till sells; the rest waits in the backroom. Always 0 at the
+    // Almacén and the machines.
+    counterQuantity: integer("counter_quantity").notNull().default(0),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
-  (table) => [primaryKey({ columns: [table.productId, table.locationId] })],
+  (table) => [
+    primaryKey({ columns: [table.productId, table.locationId] }),
+    check(
+      "stock_levels_counter_valid",
+      sql`${table.counterQuantity} >= 0 and ${table.counterQuantity} <= greatest(${table.quantity}, 0)`,
+    ),
+  ],
+);
+
+// Kardex of the kiosk's counter (mostrador): every change of what is on
+// display, with the balance after it, who did it and why.
+export const counterMovements = pgTable(
+  "counter_movements",
+  {
+    id: integer("id_counter_movement").primaryKey().generatedByDefaultAsIdentity(),
+    productId: integer("id_product")
+      .notNull()
+      .references(() => products.id),
+    locationId: integer("id_location")
+      .notNull()
+      .references(() => locations.id),
+    type: counterMovementTypeEnum("type").notNull(),
+    qtyDelta: integer("qty_delta").notNull(),
+    balanceAfter: integer("balance_after").notNull(),
+    // The stock movement that caused it (sale, void, count…); null for the
+    // cashier's own moves.
+    stockMovementId: integer("id_stock_movement").references(() => stockMovements.id),
+    note: text("note"),
+    actorId: integer("id_actor").references(() => users.id),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index("counter_movements_product_idx").on(table.productId, table.occurredAt)],
 );
 
 // Points ledger: every movement is a row, so the balance can always be

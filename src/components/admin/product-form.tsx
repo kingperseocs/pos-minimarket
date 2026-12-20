@@ -48,6 +48,7 @@ import type { NetUnit } from "@/domain/services/packaging";
 import { IGV_AFFECTATIONS, IGV_AFFECTATION_LABELS, type IgvAffectation } from "@/domain/entities/sale-document";
 import { PriceCostInfo, PriceSaleInfo } from "./price-info";
 import { ProfitPreview } from "./profit-preview";
+import { safeAction } from "@/lib/safe-action";
 
 type Product = {
   id: number;
@@ -64,6 +65,8 @@ type Product = {
   minStock?: number | null;
   // "Crítico" level set on the product; null = the category's.
   criticalStock?: number | null;
+  // Kiosk counter (mostrador) minimum set on the product; null = the category's.
+  counterMin?: number | null;
   imageUrl: string | null;
   netContent?: string | null;
   netContentUnit?: NetUnit | null;
@@ -85,6 +88,8 @@ export type CategoryOption = {
   minStock: number;
   // Default critical level; null = half the minimum.
   criticalStock?: number | null;
+  // Default counter (mostrador) minimum; null = 1.
+  counterMin?: number | null;
 };
 
 const EXPIRY_CHOICES = { inherit: null, yes: true, no: false } as const;
@@ -143,6 +148,7 @@ export function ProductForm({
   );
   const [minStock, setMinStock] = useState(product?.minStock?.toString() ?? "");
   const [criticalStock, setCriticalStock] = useState(product?.criticalStock?.toString() ?? "");
+  const [counterMin, setCounterMin] = useState(product?.counterMin?.toString() ?? "");
   const [imageUrl, setImageUrl] = useState(savedImageUrl);
   const [igvAffectation, setIgvAffectation] = useState<IgvAffectation>(product?.igvAffectation ?? "10");
   const [uploading, setUploading] = useState(false);
@@ -168,6 +174,7 @@ export function ProductForm({
     expiry: toExpiryChoice(product?.tracksExpiry),
     minStock: product?.minStock?.toString() ?? "",
     criticalStock: product?.criticalStock?.toString() ?? "",
+    counterMin: product?.counterMin?.toString() ?? "",
     imageUrl: savedImageUrl,
   };
   type FormState = typeof savedForm;
@@ -182,6 +189,7 @@ export function ProductForm({
     expiry,
     minStock,
     criticalStock,
+    counterMin,
     imageUrl,
   };
   // Unsaved changes — including a photo already uploaded — survive closing
@@ -215,6 +223,7 @@ export function ProductForm({
     setExpiry(merged.expiry);
     setMinStock(merged.minStock ?? "");
     setCriticalStock(merged.criticalStock ?? "");
+    setCounterMin(merged.counterMin ?? "");
     setImageUrl(merged.imageUrl);
   }
 
@@ -266,6 +275,7 @@ export function ProductForm({
         tracksExpiry: EXPIRY_CHOICES[expiry],
         minStock,
         criticalStock,
+        counterMin,
         imageUrl,
         netContent: packaging.netContent,
         netContentUnit: packaging.netUnit,
@@ -275,8 +285,8 @@ export function ProductForm({
       };
       try {
         const result = product
-          ? await updateProduct({ id: product.id, ...input })
-          : await createProduct(input);
+          ? await safeAction(() => updateProduct({ id: product.id, ...input }))
+          : await safeAction(() => createProduct(input));
 
         if (!result.ok) {
           // Business-rule message from the server (e.g. inactive category, a
@@ -521,6 +531,11 @@ export function ProductForm({
                     onMinStockChange={setMinStock}
                     onCriticalStockChange={setCriticalStock}
                   />
+                  <CounterMinField
+                    category={categories.find((c) => c.id === categoryId) ?? null}
+                    value={counterMin}
+                    onChange={setCounterMin}
+                  />
                 </FormSection>
               </div>
 
@@ -637,6 +652,40 @@ function StockLevelsFields({
           (Corpac-Hco y Almacén-Home por separado). Vacío = el de la categoría.
         </p>
       )}
+    </div>
+  );
+}
+
+// "Mínimo en mostrador": under it the cashier is told to bring more from the
+// kiosk's backroom. Blank follows the category (or 1: only when it runs out).
+function CounterMinField({
+  category,
+  value,
+  onChange,
+}: {
+  category: CategoryOption | null;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor="product-counter-min" optional>
+        Mínimo en mostrador
+      </Label>
+      <Input
+        id="product-counter-min"
+        type="number"
+        inputMode="numeric"
+        min={0}
+        max={9999}
+        step={1}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={category?.counterMin != null ? `Categoría: ${category.counterMin}` : "1"}
+      />
+      <p className="text-xs text-muted-foreground">
+        La caja vende solo lo del mostrador. Con menos de esto, se le avisa al cajero que saque más del depósito.
+      </p>
     </div>
   );
 }

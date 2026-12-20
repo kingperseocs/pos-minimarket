@@ -187,10 +187,11 @@ describe("createSaleUseCase electronic document", () => {
     assert.equal(documents[0]?.customerDocType, "0");
   });
 
-  it("a discounted sale waits in review", async () => {
+  // D-19 and D-20: the motor declares the worker discount and the rounding.
+  it("a discounted, rounded sale is queued for emission", async () => {
     const { deps, documents } = fakeDeps();
     await createSaleUseCase(deps, { ...discountedSale, roundingAmount: 0 }, 1);
-    assert.equal(documents[0]?.status, "review");
-    assert.deepEqual(documents[0]?.reviewReasons, ["discount", "rounding"]);
+    assert.equal(documents[0]?.status, "queued");
+    assert.deepEqual(documents[0]?.reviewReasons, []);
   });
 });

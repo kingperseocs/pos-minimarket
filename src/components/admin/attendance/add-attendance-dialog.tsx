@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { safeAction } from "@/lib/safe-action";
 
 // A workday the person couldn't mark (the tablet broke, no battery). It
 // stays marked as "added by the admin", with the reason, forever.
@@ -39,13 +40,13 @@ export function AddAttendanceDialog({
   function handleSave() {
     setError(null);
     startTransition(async () => {
-      const result = await addAttendance({
+      const result = await safeAction(() => addAttendance({
         userId: person.id,
         workDate,
         clockIn,
         clockOut,
         reason,
-      });
+      }));
       if (!result.ok) return setError(result.error);
       toast.success(`Jornada de ${person.name} agregada`);
       setOpen(false);

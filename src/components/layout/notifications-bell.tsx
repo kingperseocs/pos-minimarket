@@ -31,6 +31,7 @@ import { type StockAlert, stockAlertText } from "@/domain/services/stock-alert";
 import { cn } from "@/lib/utils";
 import { StockLegend } from "@/components/stock-legend";
 import { QuickRestock, type RestockData } from "@/components/admin/inventory/quick-restock";
+import { requestIdsText } from "@/domain/services/transfer-request";
 
 // Admin notifications, opened from the bell in the header: lots expired or
 // about to, and the products running out. All computed live from the stock.
@@ -141,7 +142,7 @@ export function NotificationsBell({
                 icon={StoreIcon}
                 title="Reponer en Corpac-Hco"
                 alerts={store}
-                href="/admin/inventory/traslados?pedir=1"
+                href="/admin/inventory/traslados/pedido"
                 linkLabel="Pedir a Almacén-Home"
                 onNavigate={() => setOpen(false)}
               />
@@ -172,7 +173,7 @@ function AlertGroup({
   icon: typeof StoreIcon;
   title: string;
   alerts: StockAlert[];
-  href: "/admin/inventory/traslados?pedir=1" | "/admin/inventory?estado=por-acabarse";
+  href: "/admin/inventory/traslados/pedido" | "/admin/inventory?estado=por-acabarse";
   linkLabel: string;
   onNavigate: () => void;
 }) {
@@ -362,7 +363,7 @@ function TransferGroup({
                 </ul>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  {t.requestId ? `Pedido #${t.requestId}` : "Sin pedido"} ·{" "}
+                  {t.requestIds.length > 0 ? requestIdsText(t.requestIds) : "Sin pedido"} ·{" "}
                   {plural(units, "unidad", "unidades")} · despachó{" "}
                   {t.createdByName ?? "—"} el {timeFormat.format(new Date(t.createdAt))}. Falta
                   que {displayLocationName(t.toName)} confirme.

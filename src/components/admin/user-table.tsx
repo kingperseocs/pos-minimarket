@@ -28,6 +28,7 @@ import { DataTablePagination } from "./data-table-pagination";
 import { RowActions } from "./row-actions";
 import { StatusBadge } from "./status-badge";
 import { UserEditForm } from "./user-form";
+import { isOfflineError, OFFLINE_ERROR, safeAction } from "@/lib/safe-action";
 
 // The password an account gets when the admin resets it (same value as
 // DEFAULT_PASSWORD in the use case, which the client can't import).
@@ -64,8 +65,8 @@ export function UserTable({
       try {
         await setUserActive(user.id, !user.isActive);
         toast.success(user.isActive ? "Usuario desactivado" : "Usuario activado");
-      } catch {
-        toast.error("No se pudo actualizar el usuario");
+      } catch (error) {
+        toast.error(isOfflineError(error) ? OFFLINE_ERROR : "No se pudo actualizar el usuario");
       }
     });
   }
@@ -131,7 +132,7 @@ function UserActions({
 
   function reset() {
     startReset(async () => {
-      const result = await resetUserPassword(user.id);
+      const result = await safeAction(() => resetUserPassword(user.id));
       if (!result.ok) {
         toast.error(result.error);
         return;

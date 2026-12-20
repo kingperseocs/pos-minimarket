@@ -31,8 +31,16 @@ export interface Product {
   criticalStockOverride: number | null;
   // Effective "crítico" level (the override, the category's, or half the minimum).
   criticalStock: number;
+  // Set on the product itself; null = follow the category.
+  counterMinOverride: number | null;
+  // Units the kiosk's counter (mostrador) should hold (the override, the
+  // category's, or 1).
+  counterMin: number;
   // Units in the Tienda; only filled for what the till sells.
   storeUnits?: number;
+  // Of storeUnits, on the counter (what the till sells) and in the backroom.
+  counterUnits?: number;
+  backroomUnits?: number;
   imageUrl: string | null;
   // One unit's content, as in the catalog ("31.5 g"); null = not entered.
   netContent: number | null;

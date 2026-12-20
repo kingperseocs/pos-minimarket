@@ -67,7 +67,7 @@ async function NewTransferContent({
             destinations={destinations}
             initialDestinationId={destinationId}
             doneHref="/admin/inventory/traslados"
-            request={request}
+            requests={request ? [request] : []}
           />
         </>
       )}

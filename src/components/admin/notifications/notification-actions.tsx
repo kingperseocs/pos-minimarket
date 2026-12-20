@@ -5,6 +5,7 @@ import { useTransition } from "react";
 import { toast } from "sonner";
 import { runNotificationChecks, sendTestNotification } from "@/actions/notifications";
 import { Button } from "@/components/ui/button";
+import { safeAction } from "@/lib/safe-action";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -21,7 +22,7 @@ export function NotificationActions({ disabled }: { disabled: boolean }) {
         disabled={disabled || testing}
         onClick={() =>
           startTest(async () => {
-            const result = await sendTestNotification();
+            const result = await safeAction(() => sendTestNotification());
             if (result.ok) toast.success("Mensaje de prueba enviado. Revisa el grupo de Telegram.");
             else toast.error(result.error);
           })
@@ -34,7 +35,7 @@ export function NotificationActions({ disabled }: { disabled: boolean }) {
         disabled={disabled || checking}
         onClick={() =>
           startCheck(async () => {
-            const result = await runNotificationChecks();
+            const result = await safeAction(() => runNotificationChecks());
             if (!result.ok) {
               toast.error(result.error);
               return;

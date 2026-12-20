@@ -19,6 +19,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { DiscrepancyResolution } from "@/domain/services/receiving";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { DraftControls, toastCleared } from "../form-dialog";
+import { safeAction } from "@/lib/safe-action";
 
 const MISSING: { value: DiscrepancyResolution; label: string; help: string }[] = [
   {
@@ -102,7 +103,7 @@ export function ResolveDiscrepancyDialog({
     event.preventDefault();
     setError(null);
     startTransition(async () => {
-      const result = await resolveDiscrepancy({ id, status, note, expiresAt });
+      const result = await safeAction(() => resolveDiscrepancy({ id, status, note, expiresAt }));
       if (!result.ok) {
         setError(result.error);
         return;

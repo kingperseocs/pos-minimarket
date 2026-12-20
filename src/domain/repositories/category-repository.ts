@@ -13,6 +13,7 @@ export interface CategoryData {
   expiryWarningDays: number;
   minStock: number;
   criticalStock: number | null;
+  counterMin: number | null;
 }
 
 export interface CategoryRepository {

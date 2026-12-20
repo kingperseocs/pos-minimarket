@@ -68,6 +68,7 @@ async function ProductsContent({ filters }: { filters: Filters }) {
     tracksExpiry: c.tracksExpiry,
     minStock: c.minStock,
     criticalStock: c.criticalStock,
+    counterMin: c.counterMin,
   }));
   const { visible, filtering, categoryId } = filterProducts(products, options, presentations, filters);
   const selected = options.find((c) => c.id === categoryId) ?? null;
@@ -174,6 +175,7 @@ async function ProductsContent({ filters }: { filters: Filters }) {
             tracksExpiry: p.tracksExpiryOverride,
             minStock: p.minStockOverride,
             criticalStock: p.criticalStockOverride,
+            counterMin: p.counterMinOverride,
             stock: stockById.get(p.id) ?? null,
             stockState: stockStateById.get(p.id) ?? "ok",
             presentations: presentations.filter((x) => x.productId === p.id),

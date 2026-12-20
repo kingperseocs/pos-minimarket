@@ -169,8 +169,10 @@ export const invoiceSchema = z.object({
 export const transferSchema = z.object({
   // Point of sale it goes to; old clients send none and mean the kiosk.
   toLocationId: z.preprocess(blankToNull, idSchema.nullable()).optional(),
-  // The admin's request being dispatched, if any.
+  // The request being dispatched (older clients and drafts send one)…
   requestId: z.preprocess(blankToNull, idSchema.nullable()).optional(),
+  // …or several, closed together by this one transfer.
+  requestIds: z.array(idSchema).max(30, "Máximo 30 pedidos por traslado").optional(),
   note: z.preprocess(blankToNull, z.string().trim().max(200).nullable()),
   lines: z
     .array(
@@ -185,7 +187,8 @@ export const transferSchema = z.object({
     .max(100, "Máximo 100 líneas por traslado"),
 });
 
-// The admin asks the Almacén for what a point of sale needs, in units.
+// The admin asks the Almacén for what a point of sale needs: so many units,
+// or so many of a pack ("2 Cajas"). The server works out the units.
 export const transferRequestSchema = z.object({
   toLocationId: idSchema,
   priority: z.enum(["high", "medium", "low"], "Elige la prioridad").default("medium"),
@@ -194,10 +197,12 @@ export const transferRequestSchema = z.object({
     .array(
       z.object({
         productId: idSchema,
-        units: z.coerce
-          .number("Escribe cuántas unidades")
+        // null = units.
+        presentationId: z.preprocess(blankToNull, idSchema.nullable()).default(null),
+        quantity: z.coerce
+          .number("Escribe cuántas pides")
           .int("Escribe un número entero")
-          .min(1, "Pide al menos 1 unidad")
+          .min(1, "Pide al menos 1")
           .max(100_000, "Es demasiado"),
       }),
     )

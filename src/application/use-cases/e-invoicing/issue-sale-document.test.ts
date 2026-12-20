@@ -4,6 +4,7 @@ import type { SaleDocument } from "@/domain/entities/sale-document";
 import { MotorRejectedError, MotorUnavailableError } from "@/domain/errors";
 import type { EInvoicingGateway, MotorDocument } from "@/domain/repositories/e-invoicing-gateway";
 import type { IssueContext, SaleDocumentRepository } from "@/domain/repositories/sale-document-repository";
+import type { MotorIssueRequest } from "@/domain/services/e-invoice";
 import { type IssueDeps, drainOutbox, issueSaleDocument, retryDelayMs } from "./issue-sale-document";
 
 const UUID = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
@@ -44,12 +45,15 @@ function context(over: Partial<SaleDocument> = {}): IssueContext {
     globalOverride: null,
     cashierName: "CAJA 1",
     soldAt: new Date("2026-11-22T14:00:00.000Z"),
+    rounding: 0,
+    saleTotal: 7,
   };
 }
 
 function fakes(opts: { claim?: IssueContext | null; issue?: () => Promise<MotorDocument>; due?: string[] }) {
   const log: string[] = [];
   const issued: { type: string; key: string; serie: string; fecha?: string }[] = [];
+  const requests: MotorIssueRequest[] = [];
   const documents = {
     async claim() {
       return opts.claim === undefined ? context() : opts.claim;
@@ -80,12 +84,13 @@ function fakes(opts: { claim?: IssueContext | null; issue?: () => Promise<MotorD
   } as SaleDocumentRepository;
   const gateway = {
     async issue(type, request, key) {
+      requests.push(request);
       issued.push({ type, key, serie: request.serie, ...(request.fecha_emision && { fecha: request.fecha_emision }) });
       return (opts.issue ?? (async () => ({ id: "m-1", number: "B001-8", status: "ACEPTADO", sunatCode: 0, sunatDescription: "ok" })))();
     },
   } as EInvoicingGateway;
   const deps: IssueDeps = { documents, gateway, now: () => new Date("2026-11-22T15:00:00.000Z") };
-  return { deps, log, issued };
+  return { deps, log, issued, requests };
 }
 
 describe("issueSaleDocument", () => {
@@ -94,6 +99,29 @@ describe("issueSaleDocument", () => {
     assert.equal(await issueSaleDocument(deps, UUID), "issued");
     assert.deepEqual(issued, [{ type: "boleta", key: UUID, serie: "B001" }]);
     assert.deepEqual(log, ["issued 7 B001-8"]);
+  });
+
+  it("sends the worker discount and the rounding (D-19, D-20)", async () => {
+    const claim: IssueContext = {
+      ...context(),
+      items: [
+        { productId: 1, productName: "Gaseosa", unitPrice: 3.5, quantity: 4, lineTotal: 14, discountAmount: 1.5 },
+        { productId: 2, productName: "Galletas", unitPrice: 7.82, quantity: 1, lineTotal: 7.82, discountAmount: 0 },
+      ],
+      rounding: -0.32,
+      saleTotal: 20,
+    };
+    const { deps, requests } = fakes({ claim });
+    assert.equal(await issueSaleDocument(deps, UUID), "issued");
+    assert.equal(requests[0].redondeo, "-0.32");
+    assert.equal(requests[0].items[0].descuento, "1.50");
+  });
+
+  it("never sends a document whose total would differ from what was charged", async () => {
+    const { deps, log, issued } = fakes({ claim: { ...context(), saleTotal: 6 } });
+    assert.equal(await issueSaleDocument(deps, UUID), "rejected");
+    assert.equal(issued.length, 0);
+    assert.match(log[0], /^rejected 7 El total del comprobante \(S\/ 7\.00\) no cuadra con lo cobrado \(S\/ 6\.00\)/);
   });
 
   it("does nothing when it could not be claimed (another till, review, issued)", async () => {

@@ -3,6 +3,7 @@ import type { IgvAffectation } from "@/domain/entities/sale-document";
 import type { CategoryIcon } from "@/domain/entities/category";
 import type { Product, ProductCatalogEntry } from "@/domain/entities/product";
 import { tracksExpiry } from "@/domain/services/expiry";
+import { effectiveCounterMin } from "@/domain/services/counter-stock";
 import { effectiveCriticalStock, effectiveMinStock } from "@/domain/services/stock-alert";
 import type { NetUnit } from "@/domain/services/packaging";
 import type {
@@ -46,6 +47,8 @@ function toProduct({ product: row, category }: ProductRow): Product {
     minStock,
     criticalStockOverride: row.criticalStock,
     criticalStock: effectiveCriticalStock(row.criticalStock, category.criticalStock, minStock),
+    counterMinOverride: row.counterMin,
+    counterMin: effectiveCounterMin(row.counterMin, category.counterMin),
     imageUrl: row.imageUrl,
     netContent: row.netContent === null ? null : Number(row.netContent),
     netContentUnit: row.netContentUnit as NetUnit | null,
@@ -82,7 +85,11 @@ export class DrizzleProductRepository implements ProductRepository {
 
     // Units on the shop floor, for the "Quedan N" badge at the till.
     const levels = await db
-      .select({ productId: stockLevels.productId, quantity: stockLevels.quantity })
+      .select({
+        productId: stockLevels.productId,
+        quantity: stockLevels.quantity,
+        counter: stockLevels.counterQuantity,
+      })
       .from(stockLevels)
       .innerJoin(locations, eq(locations.id, stockLevels.locationId))
       .where(
@@ -95,10 +102,21 @@ export class DrizzleProductRepository implements ProductRepository {
         ),
       );
     const storeUnits = new Map<number, number>();
+    const counterUnits = new Map<number, number>();
     for (const level of levels) {
       storeUnits.set(level.productId, (storeUnits.get(level.productId) ?? 0) + level.quantity);
+      counterUnits.set(level.productId, (counterUnits.get(level.productId) ?? 0) + level.counter);
     }
-    return rows.map((row) => ({ ...toProduct(row), storeUnits: storeUnits.get(row.product.id) ?? 0 }));
+    return rows.map((row) => {
+      const store = storeUnits.get(row.product.id) ?? 0;
+      const counter = counterUnits.get(row.product.id) ?? 0;
+      return {
+        ...toProduct(row),
+        storeUnits: store,
+        counterUnits: counter,
+        backroomUnits: Math.max(store, 0) - counter,
+      };
+    });
   }
 
   async findAll(): Promise<Product[]> {
@@ -126,6 +144,7 @@ export class DrizzleProductRepository implements ProductRepository {
       tracksExpiry: data.tracksExpiry,
       minStock: data.minStock,
       criticalStock: data.criticalStock,
+      counterMin: data.counterMin ?? null,
       imageUrl: data.imageUrl ?? null,
       netContent: data.netContent?.toString() ?? null,
       netContentUnit: data.netContentUnit,
@@ -147,6 +166,7 @@ export class DrizzleProductRepository implements ProductRepository {
         tracksExpiry: data.tracksExpiry,
         minStock: data.minStock,
         criticalStock: data.criticalStock,
+        counterMin: data.counterMin ?? null,
         imageUrl: data.imageUrl,
         netContent: data.netContent?.toString() ?? null,
         netContentUnit: data.netContentUnit,

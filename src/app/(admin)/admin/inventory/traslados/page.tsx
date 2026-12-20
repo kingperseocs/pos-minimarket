@@ -1,13 +1,12 @@
 import { displayLocationName } from "@/domain/services/location-display";
-import { ArrowRightLeftIcon, PlusIcon } from "lucide-react";
+import { ArrowRightLeftIcon, ClipboardListIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { listPendingTransferRequestsUseCase } from "@/application/use-cases/inventory/transfer-requests";
 import { listTransfersUseCase } from "@/application/use-cases/inventory/transfer-stock";
-import { loadTransferFormData } from "@/components/admin/inventory/form-data";
 import { ResolveTransferShortageDialog } from "@/components/admin/inventory/resolve-transfer-shortage-dialog";
 import { TransferLinesDialog } from "@/components/admin/inventory/transfer-lines-dialog";
-import { TransferRequestDialog } from "@/components/admin/inventory/transfer-request-dialog";
 import { TransferRequestList } from "@/components/admin/inventory/transfer-request-list";
 import { DataTable, ID_COLUMN, IdCell } from "@/components/admin/data-table";
 import { PageHeader } from "@/components/admin/page-header";
@@ -25,6 +24,7 @@ import {
 } from "@/domain/entities/receiving";
 import { STORE_TIME_ZONE } from "@/domain/value-objects/store-time";
 import { receivingRepository } from "@/infrastructure/repositories";
+import { requestIdsText } from "@/domain/services/transfer-request";
 
 const dateTimeFormat = new Intl.DateTimeFormat("es-PE", {
   dateStyle: "short",
@@ -64,19 +64,17 @@ const transferNowButton = (
   </Button>
 );
 
-async function TransfersContent({ openRequest }: { openRequest: boolean }) {
-  const [transfers, pending, { products, destinations }] = await Promise.all([
+async function TransfersContent() {
+  const [transfers, pending] = await Promise.all([
     listTransfersUseCase(receivingRepository),
     listPendingTransferRequestsUseCase(receivingRepository),
-    loadTransferFormData(),
   ]);
   const newTransferButton = (
     <div className="flex flex-wrap gap-2">
-      <TransferRequestDialog
-        products={products}
-        destinations={destinations}
-        defaultOpen={openRequest}
-      />
+      <Button nativeButton={false} render={<Link href="/admin/inventory/traslados/pedido" />}>
+        <ClipboardListIcon data-icon="inline-start" />
+        Pedir a Almacén-Home
+      </Button>
       {transferNowButton}
     </div>
   );
@@ -111,7 +109,7 @@ async function TransfersContent({ openRequest }: { openRequest: boolean }) {
               <TableCell className="text-sm">
                 {displayLocationName(transfer.fromName)} → {displayLocationName(transfer.toName)}
                 <div className="text-xs text-muted-foreground">
-                  {transfer.requestId ? `📝 Pedido #${transfer.requestId}` : "Sin pedido"}
+                  {transfer.requestIds.length > 0 ? `📝 ${requestIdsText(transfer.requestIds)}` : "Sin pedido"}
                 </div>
               </TableCell>
               <TableCell className="max-w-96 text-sm">
@@ -148,11 +146,12 @@ async function TransfersContent({ openRequest }: { openRequest: boolean }) {
 export default async function TransfersPage({
   searchParams,
 }: PageProps<"/admin/inventory/traslados">) {
-  // ?pedir=1 (from the bell) opens "Pedir traslado" right away.
+  // Old links (?pedir=1) opened the request dialog: now it's its own page.
   const { pedir } = await searchParams;
+  if (pedir === "1") redirect("/admin/inventory/traslados/pedido");
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <TransfersContent openRequest={pedir === "1"} />
+      <TransfersContent />
     </Suspense>
   );
 }

@@ -33,6 +33,16 @@ const serwist = new Serwist({
     },
     ...defaultCache,
   ],
+  // A screen that was never opened here, asked for without internet: the
+  // app's own "Sin conexión" page instead of the browser's error.
+  fallbacks: {
+    entries: [
+      {
+        url: "/offline",
+        matcher: ({ request }) => request.destination === "document",
+      },
+    ],
+  },
 });
 
 serwist.addEventListeners();

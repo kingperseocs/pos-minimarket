@@ -16,6 +16,8 @@ export interface CreateProductData {
   minStock: number | null;
   // "Crítico" level: null = follow the category.
   criticalStock: number | null;
+  // Kiosk counter (mostrador) minimum: null = follow the category.
+  counterMin?: number | null;
   imageUrl?: string | null;
   netContent: number | null;
   netContentUnit: NetUnit | null;

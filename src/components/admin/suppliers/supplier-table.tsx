@@ -29,6 +29,7 @@ import { DataTablePagination } from "../data-table-pagination";
 import { RowActions } from "../row-actions";
 import { StatusBadge } from "../status-badge";
 import { type SupplierCategoryOption, SupplierForm } from "./supplier-form";
+import { safeAction } from "@/lib/safe-action";
 
 const COLUMNS = [
   ID_COLUMN,
@@ -55,7 +56,7 @@ export function SupplierTable({
 
   function toggle(supplier: Supplier) {
     startTransition(async () => {
-      const result = await setSupplierActive(supplier.id, !supplier.isActive);
+      const result = await safeAction(() => setSupplierActive(supplier.id, !supplier.isActive));
       if (!result.ok) {
         toast.error(result.error);
         return;

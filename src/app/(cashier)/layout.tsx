@@ -1,4 +1,6 @@
 import { ReceiptTextIcon, StoreIcon, UserRoundIcon } from "lucide-react";
+import { getCounterOverviewUseCase } from "@/application/use-cases/inventory/counter-stock";
+import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { AttendanceBadge } from "@/components/attendance/attendance-badge";
@@ -13,7 +15,7 @@ import { CloseShiftButton } from "@/components/pos/close-shift-button";
 import { IncomingTransfers } from "@/components/pos/incoming-transfers";
 import { ShiftOpenChip } from "@/components/pos/shift-open-chip";
 import { listIncomingTransfersUseCase } from "@/application/use-cases/inventory/receive-transfer";
-import { receivingRepository } from "@/infrastructure/repositories";
+import { counterRepository, receivingRepository } from "@/infrastructure/repositories";
 import { getCashierGoalProgressUseCase } from "@/application/use-cases/goals/goal-progress";
 import { GoalChip } from "@/components/goals/goal-chip";
 import { goalDeps } from "@/infrastructure/deps";
@@ -25,7 +27,7 @@ export default async function CashierLayout({
   children: React.ReactNode;
 }) {
   const user = await requirePagePermission("sell");
-  const [attendance, goal, incoming] = await Promise.all([
+  const [attendance, goal, incoming, counter] = await Promise.all([
     initialAttendance(user),
     // The team's monthly goal: the rocket's progress, no amounts nor percentages.
     getCashierGoalProgressUseCase(goalDeps),
@@ -34,7 +36,13 @@ export default async function CashierLayout({
       console.error("No se pudieron leer los traslados en camino", error);
       return [];
     }),
+    // What to bring from the backroom to the counter (mostrador).
+    getCounterOverviewUseCase(counterRepository).catch((error) => {
+      console.error("No se pudo leer el mostrador", error);
+      return { items: [], toRestock: [] };
+    }),
   ]);
+  const toRestock = counter.toRestock.length;
 
   return (
     <AttendanceProvider
@@ -63,6 +71,22 @@ export default async function CashierLayout({
             <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/pos/comprobantes" />}>
               <ReceiptTextIcon data-icon="inline-start" />
               <span className="hidden md:inline">Comprobantes</span>
+            </Button>
+            {/* The counter: amber while something has to come out of the backroom. */}
+            <Button
+              size="sm"
+              variant="outline"
+              nativeButton={false}
+              render={<Link href="/pos/mostrador" />}
+              className={cn(toRestock > 0 && "border-amber-500 bg-amber-500/10 text-amber-800 dark:text-amber-300")}
+            >
+              <StoreIcon data-icon="inline-start" />
+              <span className="hidden md:inline">Mostrador</span>
+              {toRestock > 0 && (
+                <span className="rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white tabular-nums">
+                  {toRestock}
+                </span>
+              )}
             </Button>
             {/* Next to Comprobantes: the transfers to check (amber while some wait). */}
             <IncomingTransfers initial={incoming} />

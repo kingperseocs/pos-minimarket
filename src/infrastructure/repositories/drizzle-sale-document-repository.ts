@@ -111,6 +111,7 @@ export class DrizzleSaleDocumentRepository implements SaleDocumentRepository {
         unitPrice: saleItems.unitPrice,
         quantity: saleItems.quantity,
         lineTotal: saleItems.lineTotal,
+        discountAmount: saleItems.discountAmount,
         affectation: products.igvAffectation,
       })
       .from(saleItems)
@@ -123,6 +124,8 @@ export class DrizzleSaleDocumentRepository implements SaleDocumentRepository {
         cashierName: users.name,
         override: eInvoicingSettings.globalIgvOverride,
         soldAt: sales.clientCreatedAt,
+        rounding: sales.roundingAmount,
+        total: sales.total,
       })
       .from(sales)
       .innerJoin(users, eq(users.id, sales.cashierId))
@@ -137,11 +140,15 @@ export class DrizzleSaleDocumentRepository implements SaleDocumentRepository {
         unitPrice: Number(l.unitPrice),
         quantity: l.quantity,
         lineTotal: Number(l.lineTotal),
+        discountAmount: Number(l.discountAmount),
       })),
       affectations: new Map(lines.map((l) => [l.productId, l.affectation as IgvAffectation])),
       globalOverride: (extra?.override ?? null) as IgvAffectation | null,
       cashierName: extra?.cashierName ?? null,
       soldAt: extra?.soldAt ?? row.createdAt,
+      rounding: Number(extra?.rounding ?? 0),
+      // No sale row (never happens): NaN fails the total check, so nothing is sent.
+      saleTotal: extra ? Number(extra.total) : Number.NaN,
     };
   }
 

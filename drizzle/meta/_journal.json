@@ -358,6 +358,27 @@
       "when": 1797183145236,
       "tag": "0050_transfer_request_priority",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797301457061,
+      "tag": "0051_transfer_request_presentation",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797432609553,
+      "tag": "0052_counter_stock",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797433929037,
+      "tag": "0053_multi_request_transfer",
+      "breakpoints": true
     }
   ]
 }

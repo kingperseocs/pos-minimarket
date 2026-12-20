@@ -34,6 +34,7 @@ import { ScanHint, useScanFlash } from "@/components/scanner/scanner-status";
 import { buildBarcodeIndex } from "@/domain/services/barcode-scan";
 import type { CaptureSource } from "@/domain/value-objects/capture-source";
 import { useFormDraft } from "@/hooks/use-form-draft";
+import { TransferProductPicker } from "./transfer-product-picker";
 import { useScanner } from "@/hooks/use-scanner";
 import { displayLocationName } from "@/domain/services/location-display";
 import { transferSentences } from "@/domain/services/packaging-description";
@@ -43,8 +44,17 @@ import {
   TRANSFER_REQUEST_PRIORITY_ICONS,
   TRANSFER_REQUEST_PRIORITY_LABELS,
   type TransferRequest,
+  type TransferRequestLine,
 } from "@/domain/entities/receiving";
+import {
+  highestPriority,
+  mergeRequestLines,
+  requestIdsText,
+  requestLineText,
+  type SuggestedTransferLine,
+} from "@/domain/services/transfer-request";
 import { LOCATION_KIND_LABELS } from "@/domain/entities/inventory";
+import { safeAction } from "@/lib/safe-action";
 
 export type TransferProductOption = {
   id: number;
@@ -105,6 +115,19 @@ function smallestPack(product: TransferProductOption | undefined) {
   return String(packs.reduce((a, b) => (b.unitsTotal < a.unitsTotal ? b : a)).id);
 }
 
+// A request's line as it was asked ("2 Cajas"), as many whole packs as the
+// Almacén holds; if not even one, in units.
+function requestedLine(
+  line: TransferRequestLine,
+  product: TransferProductOption,
+): Pick<Line, "productId" | "presentation" | "quantity"> {
+  const pack = product.presentations.find((p) => p.id === line.presentationId);
+  const packs = pack && line.quantity ? Math.min(line.quantity, Math.floor(product.available / pack.unitsTotal)) : 0;
+  return pack && packs >= 1
+    ? { productId: String(product.id), presentation: String(pack.id), quantity: String(packs) }
+    : { productId: String(product.id), presentation: UNIT, quantity: String(Math.min(line.units, product.available)) };
+}
+
 // Almacén → a point of sale: the kiosk (then it sells at the till) or a
 // vending machine.
 export function TransferForm({
@@ -112,7 +135,9 @@ export function TransferForm({
   destinations: allDestinations,
   initialDestinationId,
   doneHref,
-  request,
+  requests = [],
+  suggestions,
+  destinationHref,
 }: {
   products: TransferProductOption[];
   destinations: TransferDestination[];
@@ -120,32 +145,52 @@ export function TransferForm({
   initialDestinationId?: number;
   // Where to go once saved (admin history or the warehouse home).
   doneHref: string;
-  // The admin's request being prepared: its quantities come in, its
-  // destination is fixed and the transfer closes it.
-  request?: TransferRequest;
+  // The requests being prepared together (all for the same point): their
+  // quantities come in, the destination is fixed and the transfer closes them.
+  requests?: TransferRequest[];
+  // With no request: what is running out at the chosen point, already in
+  // the list so nobody searches product by product.
+  suggestions?: SuggestedTransferLine[];
+  // Changing the point reloads its own suggestions: this href + its id.
+  destinationHref?: string;
 }) {
   const router = useRouter();
+  const request = requests[0];
+  const requestIds = requests.map((r) => r.id);
+  // One line per product, however many requests asked for it.
+  const requestedLines = mergeRequestLines(requests);
+  const priority = highestPriority(requests.map((r) => r.priority));
+  const requesters = [...new Set(requests.map((r) => r.requestedByName).filter(Boolean))];
   const destinations = request
     ? allDestinations.filter((d) => d.id === request.toLocationId)
     : allDestinations;
   const requestForm = (): FormState => ({
     note: "",
-    lines:
-      request?.lines
-        .map((line) => {
-          const product = products.find((p) => p.id === line.productId);
-          if (!product) return null;
-          return {
-            ...newLine(),
-            productId: String(line.productId),
-            quantity: String(Math.min(line.units, product.available)),
-          };
-        })
-        .filter((line): line is Line => line !== null) ?? [],
+    lines: requestedLines
+      .map((line) => {
+        const product = products.find((p) => p.id === line.productId);
+        if (!product) return null;
+        return { ...newLine(), ...requestedLine(line, product) };
+      })
+      .filter((line): line is Line => line !== null),
   });
+  const suggestedForm = (): FormState => ({
+    note: "",
+    lines: (suggestions ?? []).map((line) => ({
+      ...newLine(),
+      productId: String(line.productId),
+      presentation: line.presentationId === null ? UNIT : String(line.presentationId),
+      quantity: String(line.quantity),
+    })),
+  });
+  const suggested = !request && (suggestions?.length ?? 0) > 0;
+  // Where the form starts: the request, else the suggestions, else empty.
+  const startForm = (): FormState => {
+    const start = request ? requestForm() : suggestedForm();
+    return start.lines.length > 0 ? start : blankForm();
+  };
   // Asked for but with nothing in the Almacén: can't be sent.
-  const unavailable =
-    request?.lines.filter((line) => !products.some((p) => p.id === line.productId)) ?? [];
+  const unavailable = requestedLines.filter((line) => !products.some((p) => p.id === line.productId));
   const [destinationId, setDestinationId] = useState<number | null>(
     () =>
       request?.toLocationId ??
@@ -158,18 +203,19 @@ export function TransferForm({
   // Shown with the store's own names (Corpac-Hco); a machine keeps its name.
   const toName = destination ? displayLocationName(destination.name) : "el punto de venta";
   const [isPending, startTransition] = useTransition();
-  const [lines, setLines] = useState<Line[]>(() => {
-    const prefilled = request ? requestForm().lines : [];
-    return prefilled.length > 0 ? prefilled : [newLine()];
-  });
+  const [lines, setLines] = useState<Line[]>(() => startForm().lines);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   // A transfer being prepared survives leaving the page or reloading it.
   const draft = useFormDraft<FormState>({
-    key: request ? `transfer:request:${request.id}` : "transfer:new",
+    key: request
+      ? `transfer:request:${requestIds.join("-")}`
+      : suggested
+        ? `transfer:suggested:${destinationId}`
+        : "transfer:new",
     values: { note, lines },
-    baseline: request ? requestForm() : blankForm(),
+    baseline: startForm(),
     enabled: true,
     onRestore: applyForm,
   });
@@ -200,7 +246,21 @@ export function TransferForm({
     toastCleared(() => applyForm(before));
   }
 
-  function update(key: string, patch: Partial<Line>) {
+  // Several picked at once: a line each, in its usual pack, quantity to fill.
+  // An empty line left at the end makes room for them.
+  function addProducts(productIds: string[]) {
+    if (productIds.length === 0) return;
+    setLines((prev) => [
+      ...prev.filter((line) => line.productId !== "" || line.quantity !== ""),
+      ...productIds.map((productId) => ({
+        ...newLine(),
+        productId,
+        presentation: smallestPack(products.find((p) => String(p.id) === productId)),
+      })),
+    ]);
+  }
+
+    function update(key: string, patch: Partial<Line>) {
     setLines((prev) =>
       prev.map((line) => (line.key === key ? { ...line, ...patch } : line)),
     );
@@ -219,8 +279,8 @@ export function TransferForm({
   const feedback = useScanFlash();
   const [scannedKey, setScannedKey] = useState<string | null>(null);
 
-  // Each trigger on what goes to the shop floor adds 1 (box or unit).
-  const { lastScanAt } = useScanner((code, source) => {
+  // Each scan of what goes to the shop floor adds 1 (box or unit).
+  function handleCode(code: string, source: CaptureSource) {
     const target = barcodes.get(code);
     if (!target) {
       feedback.fail();
@@ -268,7 +328,9 @@ export function TransferForm({
     requestAnimationFrame(() =>
       document.getElementById(`line-${key}`)?.scrollIntoView({ block: "center", behavior: "smooth" }),
     );
-  });
+  }
+  // A computer's keyboard: a code typed + Enter with nothing focused.
+  useScanner(handleCode);
 
   const [confirming, setConfirming] = useState(false);
   // What the confirmation shows: each product with its units.
@@ -301,9 +363,9 @@ export function TransferForm({
     setConfirming(false);
     startTransition(async () => {
       if (!destination) return;
-      const result = await transferStock({
+      const result = await safeAction(() => transferStock({
         toLocationId: destination.id,
-        requestId: request?.id ?? null,
+        requestIds,
         note,
         lines: lines.map((line) => ({
           productId: line.productId,
@@ -311,9 +373,11 @@ export function TransferForm({
           quantity: line.quantity,
           captureSource: line.captureSource,
         })),
-      });
+      }));
       if (!result.ok) {
         setError(result.error);
+        // The footer button may be far from the error text: say it there too.
+        toast.error(result.error, { id: "save-failed" });
         return;
       }
       toast.success(
@@ -331,34 +395,60 @@ export function TransferForm({
       <DestinationPicker
         destinations={destinations}
         value={destinationId}
-        onChange={setDestinationId}
+        onChange={(id) =>
+          destinationHref && id !== destinationId ? router.replace(`${destinationHref}${id}`) : setDestinationId(id)
+        }
       />
 
-      {request && (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
+      {suggested && (
+        <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 text-sm">
           <p className="font-semibold">
-            📝 Preparando el pedido #{request.id}
-            {request.requestedByName && ` de ${request.requestedByName}`} ·{" "}
-            {TRANSFER_REQUEST_PRIORITY_ICONS[request.priority]} Prioridad{" "}
-            {TRANSFER_REQUEST_PRIORITY_LABELS[request.priority].toLowerCase()}
+            📋 Lo que se está acabando en {toName}: {suggestions?.length}{" "}
+            {suggestions?.length === 1 ? "producto" : "productos"}
           </p>
           <p className="text-muted-foreground">
-            Ya están las cantidades pedidas en unidades. Si no alcanza, envía lo que haya: el
-            administrador verá la diferencia.
+            Ya están en la lista con la cantidad sugerida, en la presentación que mueve el almacén. Ajusta,
+            quita (✕) lo que no lleves o agrega más, y envía.
           </p>
-          {request.note && <p className="mt-1">📝 {request.note}</p>}
+        </div>
+      )}
+
+      {request && priority && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
+          <p className="font-semibold">
+            📝 Preparando{" "}
+            {requests.length === 1 ? `el pedido #${request.id}` : requestIdsText(requestIds).replace("Pedidos", "los pedidos")}
+            {requesters.length > 0 && ` de ${requesters.join(", ")}`} ·{" "}
+            {TRANSFER_REQUEST_PRIORITY_ICONS[priority]} Prioridad{" "}
+            {TRANSFER_REQUEST_PRIORITY_LABELS[priority].toLowerCase()}
+          </p>
+          <p className="text-muted-foreground">
+            {requests.length > 1
+              ? `Los productos de los ${requests.length} pedidos ya están juntos en la lista`
+              : "Ya están las cantidades pedidas"}
+            {requestedLines.some((l) => l.presentationName) ? ", en la presentación pedida" : " en unidades"}
+            . Se envían en un solo traslado; si no alcanza, envía lo que haya: el administrador verá la diferencia.
+          </p>
+          {requests
+            .filter((r) => r.note)
+            .map((r) => (
+              <p key={r.id} className="mt-1">
+                📝 {requests.length > 1 && `#${r.id}: `}
+                {r.note}
+              </p>
+            ))}
           {unavailable.length > 0 && (
             <p className="mt-1 text-amber-800 dark:text-amber-300">
               Sin stock en Almacén-Home:{" "}
-              {unavailable.map((l) => `${l.productName} (pedido ${l.units})`).join(", ")}.
+              {unavailable.map((l) => `${l.productName} (pedido ${requestLineText(l)})`).join(", ")}.
             </p>
           )}
         </div>
       )}
 
       <div className="flex flex-col gap-3">
-        <ScanHint lastScanAt={lastScanAt} flash={feedback.flash}>
-          Dispara el lector sobre lo que llevas a {toName}.
+        <ScanHint flash={feedback.flash} onScan={(code) => handleCode(code, "scan")}>
+          Escanea lo que llevas a {toName}.
         </ScanHint>
         {lines.map((line, index) => {
           const product = products.find((p) => String(p.id) === line.productId);
@@ -479,15 +569,21 @@ export function TransferForm({
             </Card>
           );
         })}
-        <Button
-          type="button"
-          variant="outline"
-          className="self-start"
-          onClick={() => setLines((prev) => [...prev, newLine()])}
-        >
-          <PlusIcon data-icon="inline-start" />
-          Agregar producto
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <TransferProductPicker
+            products={products}
+            inList={lines.map((line) => line.productId).filter(Boolean)}
+            onAdd={addProducts}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setLines((prev) => [...prev, newLine()])}
+          >
+            <PlusIcon data-icon="inline-start" />
+            Agregar producto
+          </Button>
+        </div>
       </div>
 
       <PaperNote

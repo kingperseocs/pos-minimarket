@@ -37,6 +37,8 @@ const categoryFields = z.object({
     .default(5),
   // Default "crítico" level of its products; blank = half the minimum.
   criticalStock: optionalStockLevelSchema("stock crítico"),
+  // Default kiosk counter (mostrador) minimum; blank = 1.
+  counterMin: optionalStockLevelSchema("mínimo de mostrador"),
 });
 
 const criticalIssue = { message: CRITICAL_ABOVE_MIN, path: ["criticalStock"] };

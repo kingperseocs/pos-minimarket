@@ -19,7 +19,7 @@ const transfer = (patch: Partial<StockTransfer> = {}): StockTransfer => ({
   toName: "Tienda",
   note: null,
   createdByName: "Luis",
-  requestId: null,
+  requestIds: [],
   requestPriority: null,
   status: "in_transit",
   receivedAt: null,
@@ -80,12 +80,13 @@ describe("transfer notices", () => {
     note: "Para el fin de semana",
     status: "pending",
     priority: "high",
+    requestedById: 3,
     requestedByName: "Ana",
     transferId: null,
     lines: [
-      { productId: 1, productName: "Agua <San Luis>", units: 15 },
-      { productId: 2, productName: "Gaseosa", units: 12 },
-      { productId: 3, productName: "Galletas", units: 5 },
+      { productId: 1, productName: "Agua <San Luis>", units: 15, presentationId: null, presentationName: null, quantity: null },
+      { productId: 2, productName: "Gaseosa", units: 12, presentationId: 4, presentationName: "Paquete x6", quantity: 2 },
+      { productId: 3, productName: "Galletas", units: 5, presentationId: null, presentationName: null, quantity: null },
     ],
   };
 
@@ -94,15 +95,22 @@ describe("transfer notices", () => {
     assert.ok(text.startsWith("📝 <b>Pedido #12 para Almacén-Home → Corpac-Hco</b>"));
     assert.ok(text.includes("🔴 <b>Prioridad alta</b>"));
     assert.ok(text.includes("Lo pidió Ana · 3 productos, 32 unidades."));
-    assert.ok(text.includes("• Gaseosa × 12"));
+    assert.ok(text.includes("• Gaseosa × 2 Paquetes (12 unds)"));
+    assert.ok(text.includes("• Galletas × 5 unds"));
   });
 
   it("says which request it fulfils and what was sent short", () => {
-    const text = transferDispatchedNotice(transfer({ requestId: 12 }), request);
+    const text = transferDispatchedNotice(transfer({ requestIds: [12] }), [request]);
     assert.ok(text.includes("Por: Luis · 12/12 10:00 · Pedido #12 (🔴 prioridad alta)"));
     assert.ok(text.includes("❗ Gaseosa: se enviaron 10 de 12"));
     assert.ok(text.includes("❗ Galletas: no se envió (se pidieron 5)"));
     assert.ok(!text.includes("Agua &lt;San Luis&gt;: se enviaron"));
+  });
+
+  it("names every request one transfer closed, with the highest priority", () => {
+    const other = { ...request, id: 14, priority: "low" as const, lines: [request.lines[0]] };
+    const text = transferDispatchedNotice(transfer({ requestIds: [12, 14] }), [request, other]);
+    assert.ok(text.includes("Pedidos #12 y #14 (🔴 prioridad alta)"));
   });
 
   it("tells how a shortage was resolved", () => {

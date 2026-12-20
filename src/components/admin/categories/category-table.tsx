@@ -38,6 +38,7 @@ import { RowActions } from "../row-actions";
 import { StatusBadge } from "../status-badge";
 import { CategoryForm } from "./category-form";
 import { CategorySuppliersDialog, type SupplierChoice } from "./category-suppliers-dialog";
+import { safeAction } from "@/lib/safe-action";
 
 const COLUMNS = [
   ID_COLUMN,
@@ -87,7 +88,7 @@ export function CategoryTable({
 
   function toggle(category: CategoryWithCounts) {
     startTransition(async () => {
-      const result = await setCategoryActive(category.id, !category.isActive);
+      const result = await safeAction(() => setCategoryActive(category.id, !category.isActive));
       if (!result.ok) {
         toast.error(result.error);
         return;

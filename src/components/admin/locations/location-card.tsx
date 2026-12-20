@@ -38,6 +38,7 @@ import { cn } from "@/lib/utils";
 import { LocationForm } from "./location-form";
 import { LocationKindBadge } from "./location-kind";
 import { PhotoCarousel } from "./photo-carousel";
+import { safeAction } from "@/lib/safe-action";
 
 const relative = new Intl.RelativeTimeFormat("es-PE", { numeric: "auto" });
 
@@ -62,7 +63,7 @@ export function LocationCard({ location }: { location: PointLocation }) {
 
   function toggle() {
     startTransition(async () => {
-      const result = await setLocationActive(location.id, !location.isActive);
+      const result = await safeAction(() => setLocationActive(location.id, !location.isActive));
       if (!result.ok) {
         toast.error(result.error);
         return;

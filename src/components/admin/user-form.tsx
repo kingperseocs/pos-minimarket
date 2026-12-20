@@ -37,6 +37,7 @@ import {
   USER_ROLES,
   type UserRole,
 } from "@/domain/entities/user";
+import { isOfflineError, OFFLINE_ERROR, safeAction } from "@/lib/safe-action";
 
 export function UserForm() {
   const [open, setOpen] = useState(false);
@@ -89,8 +90,8 @@ export function UserForm() {
         applyForm(EMPTY);
         setPassword("");
         setOpen(false);
-      } catch {
-        toast.error("No se pudo crear el usuario");
+      } catch (error) {
+        toast.error(isOfflineError(error) ? OFFLINE_ERROR : "No se pudo crear el usuario");
       }
     });
   }
@@ -214,7 +215,7 @@ export function UserEditForm({
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     startTransition(async () => {
-      const result = await updateUser(user.id, { name, username });
+      const result = await safeAction(() => updateUser(user.id, { name, username }));
       if (!result.ok) {
         toast.error(result.error);
         return;

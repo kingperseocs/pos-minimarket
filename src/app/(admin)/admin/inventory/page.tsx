@@ -2,6 +2,7 @@ import { displayLocationName } from "@/domain/services/location-display";
 import {
   ArrowRightLeftIcon,
   ClipboardCheckIcon,
+  ClipboardListIcon,
   GaugeIcon,
   PackageOpenIcon,
   PackagePlusIcon,
@@ -26,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { PageSkeleton } from "@/components/layout/page-skeleton";
 import {
+  counterRepository,
   dailyCountRepository,
   inventoryRepository,
   receivingRepository,
@@ -41,14 +43,17 @@ const SECTIONS = [
 ] as const;
 
 async function InventoryContent({ lowOnly }: { lowOnly: boolean }) {
-  const [{ locations, stock }, expiring, gaps, counts, uninvoiced, inTransit] = await Promise.all([
+  const [{ locations, stock }, expiring, gaps, counts, uninvoiced, inTransit, counterStock] = await Promise.all([
     getInventoryUseCase(inventoryRepository),
     getExpiringLotsUseCase(inventoryRepository),
     listDiscrepanciesUseCase(receivingRepository),
     listCountItemsUseCase(dailyCountRepository),
     receivingRepository.countPendingInvoices(),
     receivingRepository.inTransitUnits(),
+    counterRepository.listStock().catch(() => []),
   ]);
+  // Of Corpac-Hco's units, those on the counter (mostrador).
+  const counterOf = new Map(counterStock.map((c) => [c.productId, c.counter]));
   const openGaps = gaps.filter((g) => g.status === "open").length;
   const pendingCounts = counts.filter((c) => c.status === "pending").length;
 
@@ -79,10 +84,10 @@ async function InventoryContent({ lowOnly }: { lowOnly: boolean }) {
             <Button
               variant="outline"
               nativeButton={false}
-              render={<Link href="/admin/inventory/traslados/nuevo" />}
+              render={<Link href="/admin/inventory/traslados/pedido" />}
             >
-              <ArrowRightLeftIcon data-icon="inline-start" />
-              Trasladar a un punto
+              <ClipboardListIcon data-icon="inline-start" />
+              Pedir a Almacén-Home
             </Button>
           </div>
         }
@@ -193,7 +198,11 @@ async function InventoryContent({ lowOnly }: { lowOnly: boolean }) {
             todayKey={expiring.todayKey}
           />
           <InventoryTable
-            rows={stock.map((s) => ({ ...s, inTransit: inTransit.get(s.productId) ?? 0 }))}
+            rows={stock.map((s) => ({
+              ...s,
+              inTransit: inTransit.get(s.productId) ?? 0,
+              counter: counterOf.get(s.productId) ?? 0,
+            }))}
             locations={locations.map((l) => ({ id: l.id, name: displayLocationName(l.name), kind: l.kind }))}
             initialLowOnly={lowOnly}
           />

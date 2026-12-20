@@ -43,6 +43,7 @@ import {
 } from "../form-dialog";
 import { LOCATION_KIND_ICONS } from "./location-kind";
 import { LocationPhotosField, type PhotoValue } from "./location-photos-field";
+import { safeAction } from "@/lib/safe-action";
 
 const FIELDS = [
   "name",
@@ -210,8 +211,8 @@ export function LocationForm({
         photoKeys: photos.map((p) => p.key),
       };
       const result = location
-        ? await updateLocation({ id: location.id, ...input })
-        : await createLocation(input);
+        ? await safeAction(() => updateLocation({ id: location.id, ...input }))
+        : await safeAction(() => createLocation(input));
       if (!result.ok) {
         setError(result.error);
         return;
