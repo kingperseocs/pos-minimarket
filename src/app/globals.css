@@ -89,10 +89,18 @@
   --sidebar-ring: #7aa2e3;
   /* Height of the signature footer (AppFooter) on every screen. */
   --app-footer-h: 2.25rem;
+  /* Height of the phone's bottom bar (MobileTabBar); it only exists there. */
+  --tab-bar-h: 0px;
   --brand-orange: #1e40af;
   --brand-blue: #0082a6;
   /* Background of the splash after login. */
   --splash-bg: #13274f;
+}
+
+@media (width < 48rem) {
+  :root {
+    --tab-bar-h: calc(4rem + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 /* "Modo bombero": the navy identity turns into a soft fire-engine red, warm

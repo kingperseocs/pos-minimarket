@@ -45,7 +45,13 @@ export default async function CounterPage({
               hasta que lo pases aquí.
             </p>
           </div>
-          <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/pos" />}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="hidden md:inline-flex"
+            nativeButton={false}
+            render={<Link href="/pos" />}
+          >
             <ArrowLeftIcon data-icon="inline-start" />
             Volver a caja
           </Button>

@@ -12,6 +12,7 @@ import { AreaLinks } from "@/components/layout/area-links";
 import { FireModeToggle } from "@/components/layout/fire-mode-toggle";
 import { LogoutButton } from "@/components/layout/logout-button";
 import { CloseShiftButton } from "@/components/pos/close-shift-button";
+import { CashierTabBar } from "@/components/pos/cashier-tab-bar";
 import { IncomingTransfers } from "@/components/pos/incoming-transfers";
 import { ShiftOpenChip } from "@/components/pos/shift-open-chip";
 import { listIncomingTransfersUseCase } from "@/application/use-cases/inventory/receive-transfer";
@@ -54,7 +55,7 @@ export default async function CashierLayout({
       {/* Exactly the screen's height: the till fills what the header and
           footer leave (whatever their size), other pages scroll inside. */}
       <div className="flex h-dvh flex-col">
-        <header className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3">
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 md:px-4 md:py-3">
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex items-center gap-2 font-heading font-semibold">
               <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
@@ -66,7 +67,8 @@ export default async function CashierLayout({
             {/* Shown only while a shift is open at the till. */}
             <ShiftOpenChip />
           </div>
-          <div className="flex items-center gap-2 sm:gap-3">
+          {/* On a phone all this is in the bottom bar and its "Más". */}
+          <div className="hidden items-center gap-3 md:flex">
             <AreaLinks role={user.role} current="sell" />
             <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/pos/comprobantes" />}>
               <ReceiptTextIcon data-icon="inline-start" />
@@ -105,7 +107,13 @@ export default async function CashierLayout({
         <main className="min-h-0 flex-1 overflow-y-auto">
           <AttendanceGate>{children}</AttendanceGate>
         </main>
-        <AppFooter />
+        <AppFooter className="hidden md:flex" />
+        <CashierTabBar
+          userName={user.name ?? ""}
+          role={user.role}
+          incoming={incoming.length}
+          toRestock={toRestock}
+        />
       </div>
     </AttendanceProvider>
   );

@@ -52,7 +52,13 @@ export default async function CashierTransfersPage({ searchParams }: PageProps<"
       <div className="mx-auto flex max-w-4xl flex-col gap-4 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="font-heading text-xl font-semibold">Traslados</h1>
-          <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/pos" />}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="hidden md:inline-flex"
+            nativeButton={false}
+            render={<Link href="/pos" />}
+          >
             <ArrowLeftIcon data-icon="inline-start" />
             Volver a caja
           </Button>

@@ -1,22 +1,6 @@
 "use client";
 
-import {
-  CalendarClockIcon,
-  IdCardIcon,
-  LayoutDashboardIcon,
-  PackageIcon,
-  PercentIcon,
-  ReceiptTextIcon,
-  MapPinIcon,
-  SendIcon,
-  ShieldCheckIcon,
-  StoreIcon,
-  TagsIcon,
-  TruckIcon,
-  UsersIcon,
-  WalletIcon,
-  WarehouseIcon,
-} from "lucide-react";
+import { ExternalLinkIcon, GlobeIcon, StoreIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -32,36 +16,12 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar";
+import { ADMIN_NAV, LANDING_URL } from "./admin-nav";
 import { AREAS } from "./area-links";
-
-const NAV_ITEMS = [
-  { href: "/admin", label: "Dashboard", icon: LayoutDashboardIcon },
-  { href: "/admin/sales", label: "Ventas", icon: ReceiptTextIcon },
-  { href: "/admin/caja", label: "Cierres de caja", icon: WalletIcon },
-  { href: "/admin/categories", label: "Categorías", icon: TagsIcon },
-  { href: "/admin/products", label: "Productos", icon: PackageIcon },
-  { href: "/admin/descuentos", label: "Descuentos", icon: PercentIcon },
-  { href: "/admin/inventory", label: "Inventario", icon: WarehouseIcon },
-  { href: "/admin/suppliers", label: "Proveedores", icon: TruckIcon },
-  { href: "/admin/users", label: "Usuarios", icon: UsersIcon },
-  {
-    href: "/admin/workers",
-    label: "Aeropuerto",
-    icon: IdCardIcon,
-  },
-  { href: "/admin/asistencia", label: "Asistencia", icon: CalendarClockIcon },
-  { href: "/admin/ubicaciones", label: "Ubicaciones", icon: MapPinIcon },
-  { href: "/admin/notificaciones", label: "Notificaciones", icon: SendIcon },
-  { href: "/admin/audit", label: "Auditoría", icon: ShieldCheckIcon },
-];
+import { isTabActive } from "./mobile-tab-bar";
 
 export function AdminSidebar() {
   const pathname = usePathname();
-
-  // "/admin" must match exactly, otherwise it would stay highlighted on
-  // every nested admin route.
-  const isActive = (href: string) =>
-    href === "/admin" ? pathname === href : pathname.startsWith(href);
 
   return (
     <Sidebar collapsible="icon">
@@ -97,8 +57,8 @@ export function AdminSidebar() {
           <SidebarGroupLabel className="text-white/60">Gestión</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-1">
-              {NAV_ITEMS.map((item) => {
-                const active = isActive(item.href);
+              {ADMIN_NAV.map((item) => {
+                const active = isTabActive(item, pathname);
                 return (
                   <SidebarMenuItem key={item.href}>
                     <SidebarMenuButton
@@ -134,6 +94,19 @@ export function AdminSidebar() {
                   </SidebarMenuItem>
                 ),
               )}
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  tooltip="Sitio web"
+                  render={
+                    <a href={LANDING_URL} target="_blank" rel="noopener noreferrer" />
+                  }
+                  className="h-9 text-white/85 hover:text-white"
+                >
+                  <GlobeIcon />
+                  <span>Sitio web</span>
+                  <ExternalLinkIcon className="ml-auto size-3.5 opacity-60" />
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

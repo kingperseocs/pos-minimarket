@@ -10,6 +10,9 @@ import { INVENTORY_TOPIC } from "@/lib/realtime-topics";
 import { AreaLinks } from "@/components/layout/area-links";
 import { FireModeToggle } from "@/components/layout/fire-mode-toggle";
 import { LogoutButton } from "@/components/layout/logout-button";
+import { WarehouseTabBar } from "@/components/warehouse/warehouse-tab-bar";
+import { listPendingTransferRequestsUseCase } from "@/application/use-cases/inventory/transfer-requests";
+import { receivingRepository } from "@/infrastructure/repositories";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { requirePagePermission } from "@/infrastructure/auth/guards";
 
@@ -21,7 +24,11 @@ export default async function WarehouseLayout({
   children: React.ReactNode;
 }) {
   const user = await requirePagePermission("stock");
-  const attendance = await initialAttendance(user);
+  const [attendance, pending] = await Promise.all([
+    initialAttendance(user),
+    // The badge on the phone's "Trasladar": requests waiting to be prepared.
+    listPendingTransferRequestsUseCase(receivingRepository).catch(() => []),
+  ]);
 
   return (
     <TooltipProvider>
@@ -39,7 +46,8 @@ export default async function WarehouseLayout({
               </span>
               Almacén-Home
             </Link>
-            <div className="flex items-center gap-2">
+            {/* On a phone all this is in the bottom bar's "Más". */}
+            <div className="hidden items-center gap-2 md:flex">
               <AreaLinks role={user.role} current="stock" />
               <AttendanceBadge />
               <span className="hidden items-center gap-1.5 text-sm text-muted-foreground sm:flex">
@@ -58,7 +66,12 @@ export default async function WarehouseLayout({
           <LiveRefresh />
           {/* …and the moment stock or the catalog changes on another device. */}
           <LiveRefresh topic={INVENTORY_TOPIC} />
-          <AppFooter />
+          <AppFooter className="hidden md:flex" />
+          <WarehouseTabBar
+            userName={user.name ?? ""}
+            role={user.role}
+            pendingRequests={pending.length}
+          />
         </div>
       </AttendanceProvider>
     </TooltipProvider>

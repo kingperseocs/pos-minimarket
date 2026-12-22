@@ -4,7 +4,7 @@ import { CircleAlertIcon, CircleCheckIcon, TruckIcon } from "lucide-react";
 import Link from "next/link";
 import { LiveRefresh } from "@/components/layout/live-refresh";
 import { useRouter } from "next/navigation";
-import { useCallback, useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { listIncomingTransfers, receiveTransfer } from "@/actions/inventory";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,7 @@ import { useIsOnline } from "@/hooks/use-online-status";
 import { cn } from "@/lib/utils";
 import { requestIdsText } from "@/domain/services/transfer-request";
 import { safeAction } from "@/lib/safe-action";
+import { setIncomingCount } from "./incoming-count-store";
 
 const REASONS = Object.keys(TRANSFER_SHORTAGE_REASON_LABELS) as TransferShortageReason[];
 
@@ -59,6 +60,8 @@ export function IncomingTransfers({ initial }: { initial: StockTransfer[] }) {
   }, []);
 
   const waiting = transfers.length;
+  // The phone's bottom bar shows the same number.
+  useEffect(() => setIncomingCount(waiting), [waiting]);
   return (
     <>
     {/* A transfer dispatched while the till is open shows up at once. */}

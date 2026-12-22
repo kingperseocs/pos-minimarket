@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangleIcon, SearchIcon, ShoppingBasketIcon, ShoppingCartIcon } from "lucide-react";
+import { AlertTriangleIcon, SearchIcon, ShoppingBasketIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -31,6 +31,7 @@ import {
 import { buildBarcodeIndex } from "@/domain/services/barcode-scan";
 import type { CaptureSource } from "@/domain/value-objects/capture-source";
 import { useCart } from "@/hooks/use-cart";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useCatalogRefresh } from "@/hooks/use-catalog-refresh";
 import { useLocalSales } from "@/hooks/use-local-sales";
 import { useScanner } from "@/hooks/use-scanner";
@@ -43,6 +44,7 @@ import type { CachedPolicy, PendingSale } from "@/infrastructure/offline/types";
 import { refreshWorkerSnapshot } from "@/infrastructure/offline/worker-cache";
 import { storeDateKey } from "@/domain/value-objects/store-time";
 import { formatSoles } from "@/lib/money";
+import { CategoryChips } from "./category-chips";
 import { CartPanel, type PromoOption } from "./cart-panel";
 import { type SidebarCategory, CategorySidebar } from "./category-sidebar";
 import { CheckoutDialog } from "./checkout-dialog";
@@ -315,17 +317,30 @@ export function PosScreen({
     [products, mainOf],
   );
 
-  // Start on the first category that has something to sell.
-  const [chosenCategory, setSelectedCategory] = useState<number | null>(
-    () =>
-      (mainCategories.find((c) => stockedCategoryIds.has(c.value)) ?? mainCategories[0])
-        ?.value ?? null,
+  const productsPerCategory = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const p of products) counts.set(mainOf(p.categoryId), (counts.get(mainOf(p.categoryId)) ?? 0) + 1);
+    return counts;
+  }, [products, mainOf]);
+
+  // Start on the first category that has something to sell; on a phone, on
+  // "Todas" (null), which only its chips offer.
+  const isMobile = useIsMobile();
+  const [chosenCategory, setSelectedCategory] = useState<number | null>(null);
+  // Fixed at the start: selling out a category doesn't move the cashier.
+  const [startCategory] = useState(
+    () => mainCategories.find((c) => stockedCategoryIds.has(c.value))?.value ?? null,
   );
+  const firstCategory = mainCategories.some((c) => c.value === startCategory)
+    ? startCategory
+    : (mainCategories[0]?.value ?? null);
   // If the chosen category disappears after a catalog refresh (deactivated
-  // in the admin panel), fall back to the first one instead of a blank grid.
+  // in the admin panel), fall back to the start instead of a blank grid.
   const selectedCategory = mainCategories.some((c) => c.value === chosenCategory)
     ? chosenCategory
-    : (mainCategories[0]?.value ?? null);
+    : isMobile
+      ? null
+      : firstCategory;
   const subcategories = categories.filter(
     (c) =>
       selectedCategory !== null &&
@@ -369,8 +384,15 @@ export function PosScreen({
       : products.filter((p) =>
           selectedSub !== null
             ? p.categoryId === selectedSub
-            : mainOf(p.categoryId) === selectedCategory,
+            : selectedCategory === null || mainOf(p.categoryId) === selectedCategory,
         );
+  // "Todas" mixes everything: what can be sold first, sold out at the end.
+  if (selectedCategory === null && !showLowOnly) {
+    const sellable = (p: Product) => (shelfOf.get(p.id) ?? 0) > 0;
+    visibleProducts.sort((a, b) => Number(sellable(b)) - Number(sellable(a)));
+  }
+  const quantityInCart = new Map(cart.items.map((item) => [item.productId, item.quantity]));
+  const unitsInCart = cart.items.reduce((sum, item) => sum + item.quantity, 0);
 
   async function handleConfirm() {
     const lines = saleLines(cart.items, pricing);
@@ -559,6 +581,15 @@ export function PosScreen({
   if (cash.loading) return null;
   if (!cash.shift) return <OpenShiftPanel onOpen={cash.open} />;
 
+  const status = (
+    <>
+      <ExpiryReminder items={shelfExpiry} todayKey={todayKey} />
+      <CatalogAge generatedAt={catalogAt} />
+      <OfflineIndicator />
+      <PosHelp />
+    </>
+  );
+
   return (
     <div className="flex h-full">
       <ScanFlash flash={feedback.flash} />
@@ -573,20 +604,17 @@ export function PosScreen({
       />
       <div className="relative flex flex-1 flex-col overflow-hidden">
         {/* Search on the left; cash actions and status on the right. A plain
-            row that wraps on small screens (nothing floats over the search). */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-3 py-2.5">
+            row that wraps on tablets; on a phone, just the search and the
+            camera (the cash actions are in the bottom bar's "Más"). */}
+        <div className="flex items-center gap-2 px-3 pt-2.5 pb-1 md:flex-wrap md:gap-x-3 md:border-b md:pb-2.5">
           <SearchBar value={search} onChange={setSearch} />
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 md:ml-auto">
             <ShiftMenu shift={cash.shift} onMove={cash.move} onClose={cash.close} />
-            <span aria-hidden className="hidden h-6 w-px bg-border sm:block" />
-            <div className="flex items-center gap-1.5">
-              <ExpiryReminder items={shelfExpiry} todayKey={todayKey} />
-              <CatalogAge generatedAt={catalogAt} />
-              <OfflineIndicator />
-              <PosHelp />
-            </div>
+            <span aria-hidden className="hidden h-6 w-px bg-border md:block" />
+            <div className="hidden items-center gap-1.5 md:flex">{status}</div>
             {cameraSupport === "supported" && (
               <CameraButton
+                compact
                 open={cameraOpen}
                 onToggle={() => setCameraOpen((value) => !value)}
               />
@@ -603,28 +631,49 @@ export function PosScreen({
             />
           </div>
         )}
-        {runningLow.length > 0 && (
-          <div className="flex items-center gap-2 border-b px-4 py-2">
-            <button
-              type="button"
-              aria-pressed={showLowOnly}
-              onClick={() => setLowOnly((v) => !v)}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium ring-1 ring-inset transition-colors",
-                showLowOnly
-                  ? "bg-yellow-200 text-yellow-900 ring-yellow-300 dark:bg-yellow-400/30 dark:text-yellow-100"
-                  : "bg-yellow-50 text-yellow-800 ring-yellow-200 hover:bg-yellow-100 dark:bg-yellow-400/10 dark:text-yellow-200",
-              )}
-            >
-              <AlertTriangleIcon className="size-4" aria-hidden />
-              {runningLow.length} por acabarse
-            </button>
-            <StockLegend />
-            <span className="truncate text-xs text-muted-foreground">
-              {showLowOnly ? "Mostrando solo los que se acaban. Avisa a Almacén-Home." : "Toca para verlos y avisar a Almacén-Home."}
-            </span>
-          </div>
-        )}
+        <CategoryChips
+          categories={mainCategories}
+          selected={selectedCategory}
+          onSelect={(id) => {
+            setSelectedCategory(id);
+            setChosenSub(null);
+            // A chip shows its products, whatever was being looked at.
+            setSearch("");
+            setLowOnly(false);
+          }}
+          counts={productsPerCategory}
+          total={products.length}
+        />
+        <div
+          className={cn(
+            "flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1.5 md:flex-nowrap md:px-4 md:py-2",
+            runningLow.length === 0 && "md:hidden",
+          )}
+        >
+          {runningLow.length > 0 && (
+            <>
+              <button
+                type="button"
+                aria-pressed={showLowOnly}
+                onClick={() => setLowOnly((v) => !v)}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium ring-1 ring-inset transition-colors",
+                  showLowOnly
+                    ? "bg-yellow-200 text-yellow-900 ring-yellow-300 dark:bg-yellow-400/30 dark:text-yellow-100"
+                    : "bg-yellow-50 text-yellow-800 ring-yellow-200 hover:bg-yellow-100 dark:bg-yellow-400/10 dark:text-yellow-200",
+                )}
+              >
+                <AlertTriangleIcon className="size-4" aria-hidden />
+                {runningLow.length} por acabarse
+              </button>
+              <StockLegend />
+              <span className="hidden truncate text-xs text-muted-foreground md:inline">
+                {showLowOnly ? "Mostrando solo los que se acaban. Avisa a Almacén-Home." : "Toca para verlos y avisar a Almacén-Home."}
+              </span>
+            </>
+          )}
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 md:hidden">{status}</div>
+        </div>
         {subcategories.length > 0 && query.length === 0 && !showLowOnly && (
           <div
             role="group"
@@ -649,7 +698,7 @@ export function PosScreen({
             ))}
           </div>
         )}
-        <div className="flex-1 overflow-y-auto p-4 pb-20 md:pb-4">
+        <div className="flex-1 overflow-y-auto p-3 md:p-4">
           {categories.length === 0 ? (
             <EmptyState
               icon={ShoppingBasketIcon}
@@ -680,19 +729,30 @@ export function PosScreen({
             <ProductGrid
               products={visibleProducts}
               stockOf={stockOf}
+              quantityInCart={quantityInCart}
               onSelect={handleSelect}
             />
           )}
         </div>
         {cart.items.length > 0 && (
-          <Button
-            size="lg"
-            onClick={() => setMobileCartOpen(true)}
-            className="fixed right-4 bottom-4 gap-2 shadow-lg md:hidden"
-          >
-            <ShoppingCartIcon className="size-4" />
-            {cart.items.length} · {formatSoles(pricing.total)}
-          </Button>
+          // The basket on a phone: always in sight, right above the bottom bar.
+          <div className="flex shrink-0 items-center gap-3 border-t bg-card px-3 py-2 md:hidden">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-secondary-foreground">
+              <ShoppingBasketIcon className="size-5" aria-hidden />
+            </span>
+            <div className="min-w-0 leading-tight">
+              <p className="text-xs text-muted-foreground tabular-nums">
+                {unitsInCart} {unitsInCart === 1 ? "producto" : "productos"}
+              </p>
+              <p className="font-heading text-lg font-bold tabular-nums">{formatSoles(pricing.total)}</p>
+            </div>
+            <Button
+              onClick={() => setMobileCartOpen(true)}
+              className="ml-auto h-11 rounded-full px-5 text-sm font-semibold"
+            >
+              Revisar cesta
+            </Button>
+          </div>
         )}
       </div>
       <div className="hidden w-80 shrink-0 border-l p-4 md:block">
@@ -731,7 +791,7 @@ export function PosScreen({
         />
       </div>
       <Sheet open={mobileCartOpen} onOpenChange={setMobileCartOpen}>
-        <SheetContent side="bottom" className="h-[80vh]">
+        <SheetContent side="bottom" className="h-[88dvh] rounded-t-2xl">
           <SheetHeader>
             <SheetTitle className="flex items-center gap-2">
               <ShoppingBasketIcon className="size-5 text-brand-blue" aria-hidden />

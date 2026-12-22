@@ -118,7 +118,8 @@ export function ShiftMenu({
 
   return (
     <>
-      <div className="flex items-center gap-1.5">
+      {/* On a phone these are in the bottom bar's "Más". */}
+      <div className="hidden items-center gap-1.5 md:flex">
         <Button
           variant="outline"
           className="h-9 px-2.5 sm:px-3"

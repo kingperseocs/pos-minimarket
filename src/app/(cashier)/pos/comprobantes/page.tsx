@@ -24,7 +24,7 @@ export default async function CashierDocumentsPage({ searchParams }: PageProps<"
   return (
     <div className="min-h-full bg-muted/40">
       <div className="mx-auto flex max-w-4xl flex-col gap-4 p-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="hidden items-center justify-between gap-2 md:flex">
           <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/pos" />}>
             <ArrowLeftIcon data-icon="inline-start" />
             Volver a caja

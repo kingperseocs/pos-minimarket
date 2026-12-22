@@ -41,14 +41,15 @@ const TILES: { href: Route; title: string; short: string; icon: typeof BoxesIcon
 ];
 
 // The Almacén's menu: coloured tiles, two per row on a PC (they stay put
-// while the right side changes) and one row of four on a phone.
+// while the right side changes) and one row of four on a
+// tablet. Phones use the bottom bar instead.
 export function WarehouseNav({ pendingRequests = 0 }: { pendingRequests?: number }) {
   const pathname = usePathname();
   const isActive = (href: string) =>
     href === "/almacen" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
 
   return (
-    <nav aria-label="Almacén-Home" className="grid grid-cols-4 gap-2 lg:grid-cols-2 lg:gap-3">
+    <nav aria-label="Almacén-Home" className="hidden grid-cols-4 gap-2 md:grid lg:grid-cols-2 lg:gap-3">
       {TILES.map(({ href, title, short, icon: Icon, color }) => {
         const active = isActive(href);
         return (

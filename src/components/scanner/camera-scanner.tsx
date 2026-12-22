@@ -112,10 +112,13 @@ export function CameraScanner({
 export function CameraButton({
   open,
   onToggle,
+  compact = false,
   className,
 }: {
   open: boolean;
   onToggle: () => void;
+  // On a phone, only a round camera next to the search.
+  compact?: boolean;
   className?: string;
 }) {
   return (
@@ -129,10 +132,13 @@ export function CameraButton({
         primeScanFeedback();
         onToggle();
       }}
-      className={cn("h-10 px-3", className)}
+      aria-label={open ? "Cerrar cámara" : "Escanear con cámara"}
+      className={cn("h-10 px-3", compact && "max-md:size-11 max-md:rounded-full max-md:p-0", className)}
     >
-      <CameraIcon data-icon="inline-start" />
-      {open ? "Cámara abierta" : "Escanear con cámara"}
+      <CameraIcon data-icon={compact ? undefined : "inline-start"} className={cn(compact && "max-md:size-5")} />
+      <span className={cn(compact && "max-md:hidden")}>
+        {open ? "Cámara abierta" : "Escanear con cámara"}
+      </span>
     </Button>
   );
 }

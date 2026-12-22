@@ -299,7 +299,7 @@ export function StockLevelsTable({
       </DataTable>
 
       {changed.length > 0 && (
-        <div className="fixed inset-x-0 bottom-4 z-30 flex justify-center px-4">
+        <div className="fixed inset-x-0 bottom-[calc(var(--tab-bar-h)+1rem)] z-30 flex justify-center px-4">
           <div className="flex items-center gap-3 rounded-full border bg-background/95 py-2 pr-2 pl-4 shadow-lg backdrop-blur">
             <span className="text-sm">
               {changed.length === 1 ? "1 cambio sin guardar" : `${changed.length} cambios sin guardar`}

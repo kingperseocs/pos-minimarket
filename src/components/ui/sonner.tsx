@@ -11,11 +11,11 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
-      // Bottom right of the screen. On phones it sits above the till's
-      // floating cart button. Soft pastel backgrounds per kind (green, red,
+      // Bottom right of the screen. On phones it sits above the
+      // bottom bar and the till's cart bar. Soft pastel backgrounds per kind (green, red,
       // amber, blue) with dark text, so it reads at a glance without shouting.
       position="bottom-right"
-      mobileOffset={{ bottom: 80 }}
+      mobileOffset={{ bottom: 140 }}
       icons={{
         success: (
           <CircleCheckIcon className="size-4" />

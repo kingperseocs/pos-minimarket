@@ -26,9 +26,9 @@ export function CategorySidebar({
   stockedIds?: ReadonlySet<number>;
 }) {
   return (
-    // Full height of the till, scrolling inside with a thin bar in the
+    // Tablets and up (phones: CategoryChips). Full height of the till, scrolling inside with a thin bar in the
     // rail's own colours (no white bar on the navy / red).
-    <aside className="flex h-full min-h-0 w-24 shrink-0 flex-col gap-2 overflow-y-auto border-r border-sidebar-border bg-sidebar p-2 pb-0 [scrollbar-color:var(--sidebar-accent)_transparent] [scrollbar-width:thin] sm:w-36 sm:p-3 sm:pb-0">
+    <aside className="hidden h-full min-h-0 w-24 shrink-0 flex-col gap-2 overflow-y-auto border-r border-sidebar-border bg-sidebar p-2 pb-0 [scrollbar-color:var(--sidebar-accent)_transparent] [scrollbar-width:thin] sm:w-36 sm:p-3 sm:pb-0 md:flex">
       {categories.map((category) => {
         const isSelected = category.value === selected;
         const isEmpty = stockedIds ? !stockedIds.has(category.value) : false;

@@ -245,7 +245,7 @@ export function ReceptionSheet({
           </p>
         )}
 
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] backdrop-blur md:sticky md:bottom-0 md:-mx-0 md:rounded-xl md:border">
+        <div className="fixed inset-x-0 bottom-(--tab-bar-h) z-30 border-t bg-background/95 px-4 py-3 backdrop-blur md:sticky md:bottom-0 md:-mx-0 md:rounded-xl md:border">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3">
             <div className="mr-auto text-sm leading-tight">
               <div>

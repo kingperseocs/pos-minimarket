@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { GoalHeaderWidget } from "@/components/goals/goal-header-widget";
 import { AdminSidebar } from "@/components/layout/admin-sidebar";
+import { AdminMobileTitle, AdminTabBar } from "@/components/layout/admin-tab-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AppFooter } from "@/components/layout/app-footer";
 import { LiveRefresh } from "@/components/layout/live-refresh";
@@ -34,13 +35,15 @@ export default async function AdminLayout({
         <AdminSidebar />
         <SidebarInset>
           <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
-            <SidebarTrigger className="-ml-1" />
+            {/* On a phone the sections are in the bottom bar, not behind a menu. */}
+            <AdminMobileTitle />
+            <SidebarTrigger className="-ml-1 hidden md:inline-flex" />
             <Separator
               orientation="vertical"
-              className="mr-2 data-[orientation=vertical]:h-4"
+              className="mr-2 hidden data-[orientation=vertical]:h-4 md:block"
             />
             {/* Monthly sales goal, centered and visible from every admin page. */}
-            <div className="flex min-w-0 flex-1 items-center justify-center">
+            <div className="flex min-w-0 flex-1 items-center justify-end md:justify-center">
               <Suspense fallback={<Skeleton className="h-9 w-20 rounded-full md:w-48 lg:w-72" />}>
                 <GoalHeaderWidget />
               </Suspense>
@@ -52,7 +55,8 @@ export default async function AdminLayout({
           <LiveRefresh />
           {/* …and the moment stock or the catalog changes on another device. */}
           <LiveRefresh topic={INVENTORY_TOPIC} />
-          <AppFooter />
+          <AppFooter className="hidden md:flex" />
+          <AdminTabBar userName={user.name ?? "Administrador"} />
         </SidebarInset>
       </SidebarProvider>
     </TooltipProvider>

@@ -27,7 +27,7 @@ export async function WarehouseNotices() {
   if (expiring.lots.length === 0 && todays.length === 0 && requests.length === 0) return null;
 
   return (
-    <div className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
+    <div className="mb-4 flex gap-2 overflow-x-auto md:mb-0 lg:flex-col lg:overflow-visible">
       {requests.length > 0 && (
         <WarehouseNotice
           href="/almacen/traslado"

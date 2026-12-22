@@ -436,7 +436,7 @@ export function DailyCountForm({
       )}
 
       {/* Always at hand: no scrolling to the end to save. */}
-      <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-between gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur">
+      <div className="sticky bottom-(--tab-bar-h) z-10 -mx-4 flex items-center justify-between gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur">
         <DraftControls onClear={handleClear} clearDisabled={isPending} draftStatus={draft.status} />
         <Button type="submit" size="lg" disabled={isPending}>
           {isPending ? "Guardando..." : total > 0 ? `Guardar CheckList (${done}/${total})` : "Guardar CheckList"}
