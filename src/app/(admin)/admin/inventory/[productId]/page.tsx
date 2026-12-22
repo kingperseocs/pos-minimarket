@@ -1,3 +1,4 @@
+import { displayLocationName } from "@/domain/services/location-display";
 import { ArrowLeftIcon, ClipboardListIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -16,7 +17,8 @@ import { PageSkeleton } from "@/components/layout/page-skeleton";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { STOCK_MOVEMENT_LABELS } from "@/domain/entities/inventory";
 import { STORE_TIME_ZONE } from "@/domain/value-objects/store-time";
-import { inventoryRepository } from "@/infrastructure/repositories";
+import { CounterKardex } from "@/components/inventory/counter-kardex";
+import { counterRepository, inventoryRepository } from "@/infrastructure/repositories";
 import { cn } from "@/lib/utils";
 
 const dateTimeFormat = new Intl.DateTimeFormat("es-PE", {
@@ -37,7 +39,10 @@ const COLUMNS = [
 ];
 
 async function KardexContent({ productId }: { productId: number }) {
-  const kardex = await getProductKardexUseCase(inventoryRepository, productId);
+  const [kardex, counterMoves] = await Promise.all([
+    getProductKardexUseCase(inventoryRepository, productId),
+    counterRepository.kardex({ productId, limit: 100 }),
+  ]);
   if (!kardex) notFound();
 
   const { locations, stock, movements, limit } = kardex;
@@ -61,7 +66,7 @@ async function KardexContent({ productId }: { productId: number }) {
               productId={stock.productId}
               productName={stock.productName}
               byLocation={stock.byLocation}
-              locations={locations.map((l) => ({ id: l.id, name: l.name }))}
+              locations={locations.map((l) => ({ id: l.id, name: displayLocationName(l.name) }))}
               tracksExpiry={stock.tracksExpiry}
               lots={stock.lots}
               trigger={
@@ -80,7 +85,7 @@ async function KardexContent({ productId }: { productId: number }) {
           <Card key={l.id} size="sm">
             <CardHeader>
               <CardTitle className="text-sm font-medium text-muted-foreground">
-                {l.name}
+                {displayLocationName(l.name)}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -123,7 +128,7 @@ async function KardexContent({ productId }: { productId: number }) {
               <TableCell>
                 <Badge variant="outline">{STOCK_MOVEMENT_LABELS[m.type]}</Badge>
               </TableCell>
-              <TableCell>{m.locationName}</TableCell>
+              <TableCell>{displayLocationName(m.locationName)}</TableCell>
               <TableCell
                 className={cn(
                   "text-right font-medium tabular-nums",
@@ -161,6 +166,17 @@ async function KardexContent({ productId }: { productId: number }) {
           </p>
         )}
       </section>
+
+      {counterMoves.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-base font-semibold">Kárdex del mostrador (Corpac-Hco)</h2>
+          <p className="text-sm text-muted-foreground">
+            Lo que se pasó del depósito al mostrador y lo que salió de él. La caja vende solo lo del
+            mostrador.
+          </p>
+          <CounterKardex movements={counterMoves} showProduct={false} />
+        </section>
+      )}
     </div>
   );
 }

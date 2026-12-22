@@ -34,23 +34,23 @@ const formatKB = (bytes: number) =>
     : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
 
-type Notice =
+export type ImageNotice =
   | { kind: "error"; message: string }
   | { kind: "warning"; message: string }
   | { kind: "success"; message: string };
 
-export function ProductImageField({
-  value,
+// Checks, compresses and uploads a picked photo; shared by the full field
+// below and the compact tile of "Producto nuevo".
+export function useProductImageUpload({
   onChange,
   onUploadingChange,
 }: {
-  value: string | null;
   onChange: (url: string | null) => void;
   onUploadingChange?: (uploading: boolean) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const [notice, setNotice] = useState<ImageNotice | null>(null);
 
   function setBusy(busy: boolean) {
     setUploading(busy);
@@ -116,6 +116,30 @@ export function ProductImageField({
       if (inputRef.current) inputRef.current.value = "";
     }
   }
+
+  return {
+    inputRef,
+    uploading,
+    notice,
+    setNotice,
+    handleFile,
+    accept: ACCEPTED_TYPES.join(","),
+  };
+}
+
+export function ProductImageField({
+  value,
+  onChange,
+  onUploadingChange,
+}: {
+  value: string | null;
+  onChange: (url: string | null) => void;
+  onUploadingChange?: (uploading: boolean) => void;
+}) {
+  const { inputRef, uploading, notice, setNotice, handleFile } = useProductImageUpload({
+    onChange,
+    onUploadingChange,
+  });
 
   const [dragging, setDragging] = useState(false);
 

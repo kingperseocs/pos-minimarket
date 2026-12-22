@@ -1,6 +1,6 @@
 "use client";
 
-import { PencilIcon, RotateCcwIcon, Trash2Icon, TruckIcon } from "lucide-react";
+import { SquarePenIcon, RotateCcwIcon, Trash2Icon, TruckIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -38,6 +38,7 @@ import { RowActions } from "../row-actions";
 import { StatusBadge } from "../status-badge";
 import { CategoryForm } from "./category-form";
 import { CategorySuppliersDialog, type SupplierChoice } from "./category-suppliers-dialog";
+import { safeAction } from "@/lib/safe-action";
 
 const COLUMNS = [
   ID_COLUMN,
@@ -87,7 +88,7 @@ export function CategoryTable({
 
   function toggle(category: CategoryWithCounts) {
     startTransition(async () => {
-      const result = await setCategoryActive(category.id, !category.isActive);
+      const result = await safeAction(() => setCategoryActive(category.id, !category.isActive));
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -250,7 +251,7 @@ function CategoryRow({
       <TableCell>
         <RowActions label={category.name} disabled={disabled}>
           <DropdownMenuItem onClick={() => editDialog.open(null)}>
-            <PencilIcon />
+            <SquarePenIcon />
             Editar
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => suppliersDialog.open(null)}>

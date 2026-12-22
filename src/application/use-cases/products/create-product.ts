@@ -5,6 +5,7 @@ import { productCreateSchema } from "@/application/validation/product";
 import { checkPackaging, createPackaging } from "./create-packaging";
 import { ensureBarcodeFree } from "./ensure-barcode";
 import { ensureAssignableCategory } from "./ensure-category";
+import { ensureStockLevels } from "./ensure-stock-levels";
 
 export async function createProductUseCase(
   repos: {
@@ -16,6 +17,7 @@ export async function createProductUseCase(
 ) {
   const data = productCreateSchema.parse(input);
   await ensureAssignableCategory(repos.categories, data.categoryId);
+  await ensureStockLevels(repos.categories, data);
   await ensureBarcodeFree(repos, data.barcode, {});
   const { packaging, ...product } = data;
   if (packaging) checkPackaging(packaging);

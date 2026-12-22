@@ -29,6 +29,10 @@ export interface SaleItemInput {
   // a courtesy an admin approved at the till.
   isGift?: boolean;
   captureSource?: CaptureSource | null;
+  // Percentage the line took and its option (the sale's, or another one the
+  // cashier picked for this product). Null / 0 without discount.
+  promoDiscountId?: number | null;
+  promoDiscountPercent?: number;
 }
 
 // The shape a sale is created with. Its uuid is supplied by the client, since
@@ -92,6 +96,8 @@ export interface SaleRecord {
 export interface SaleItem extends SaleItemInput {
   id: number;
   saleId: number;
+  // Product cost per unit when it was sold (null: no cost was set).
+  unitCost?: number | null;
 }
 
 export interface Sale {

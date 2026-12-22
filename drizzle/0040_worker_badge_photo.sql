@@ -1,0 +1,1 @@
+ALTER TABLE "workers" ADD COLUMN "badge_photo_key" text;

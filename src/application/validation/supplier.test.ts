@@ -114,42 +114,35 @@ describe("supplierSchema payment", () => {
     assert.equal(supplierSchema.parse({ ...base, givesCredit: false, creditDays: "15" }).creditDays, null);
   });
 
-  it("needs an account when it says it has bank accounts", () => {
-    assert.equal(
-      supplierSchema.safeParse({ ...base, hasBankAccounts: true, bankAccounts: [] }).error
-        ?.issues[0].message,
-      "Agrega al menos una cuenta bancaria",
-    );
-    const half = { bank: "BCP", accountNumber: "", cci: "" };
-    assert.deepEqual(
-      supplierSchema.parse({ ...base, hasBankAccounts: false, bankAccounts: [half] }).bankAccounts,
-      [],
-    );
+  it("keeps the banks as free text, blank as null", () => {
+    assert.equal(supplierSchema.parse({ ...base, banks: " BCP, BBVA " }).banks, "BCP, BBVA");
+    assert.equal(supplierSchema.parse({ ...base, banks: "" }).banks, null);
   });
 
-  it("keeps the digits of the account and its CCI", () => {
+  it("takes optional order days and window, sorted", () => {
     const data = supplierSchema.parse({
       ...base,
-      hasBankAccounts: true,
-      bankAccounts: [
-        { bank: " BCP ", accountNumber: "191-1234567-0-12", cci: "002 19111234567012153" },
-        { bank: "Interbank", accountNumber: "2003001234567", cci: "" },
-      ],
+      orderDays: [4, 1, 1],
+      orderTimeFrom: "08:00",
+      orderTimeTo: "10:00",
     });
-    assert.deepEqual(data.bankAccounts, [
-      { bank: "BCP", accountNumber: "1911234567012", cci: "00219111234567012153" },
-      { bank: "Interbank", accountNumber: "2003001234567", cci: null },
-    ]);
-    assert.equal("hasBankAccounts" in data, false);
+    assert.deepEqual(data.orderDays, [1, 4]);
+    assert.equal(data.orderTimeFrom, "08:00");
+    const none = supplierSchema.parse(base);
+    assert.deepEqual(none.orderDays, []);
+    assert.equal(none.orderTimeFrom, null);
   });
 
-  it("rejects a CCI that is not 20 digits", () => {
+  it("rejects an order window that ends before it starts", () => {
     const result = supplierSchema.safeParse({
       ...base,
-      hasBankAccounts: true,
-      bankAccounts: [{ bank: "BCP", accountNumber: "1911234567012", cci: "0021911123456701215" }],
+      orderTimeFrom: "10:00",
+      orderTimeTo: "08:00",
     });
-    assert.equal(result.error?.issues[0].message, "El CCI tiene 20 dígitos");
+    assert.equal(
+      result.error?.issues[0].message,
+      "La hora de inicio del pedido debe ser antes que la de fin",
+    );
   });
 });
 

@@ -13,6 +13,7 @@ export function QuantityStepper({
   value,
   onChange,
   min = 0,
+  max,
   required,
   invalid,
   className,
@@ -21,6 +22,8 @@ export function QuantityStepper({
   value: string;
   onChange: (value: string) => void;
   min?: number;
+  // The most it can be (what there is); typing more is brought down to it.
+  max?: number;
   required?: boolean;
   invalid?: boolean;
   className?: string;
@@ -44,12 +47,17 @@ export function QuantityStepper({
         type="number"
         inputMode="numeric"
         min={min}
+        max={max}
         step={1}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          const typed = e.target.value;
+          onChange(max !== undefined && Number(typed) > max ? String(max) : typed);
+        }}
         aria-invalid={invalid}
         required={required}
-        className="h-11 min-w-0 flex-1 text-center text-lg tabular-nums"
+        // No browser spin arrows: they ate the room of the number itself.
+        className="h-11 min-w-12 flex-1 [appearance:textfield] px-1 text-center text-lg tabular-nums [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       />
       <Button
         type="button"
@@ -57,7 +65,8 @@ export function QuantityStepper({
         size="icon-lg"
         className="size-11 shrink-0"
         aria-label="Uno más"
-        onClick={() => onChange(String(current + 1))}
+        disabled={max !== undefined && current >= max}
+        onClick={() => onChange(String(max !== undefined ? Math.min(max, current + 1) : current + 1))}
       >
         <PlusIcon />
       </Button>

@@ -17,6 +17,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatSoles } from "@/lib/money";
+import { safeAction } from "@/lib/safe-action";
 
 export type PolicyView = {
   maxDiscountedUnitsPerDay: number;
@@ -60,7 +61,7 @@ export function DiscountPolicyCard({
             </li>
             <li>
               En <strong>{active.maxDiscountedUnitsPerDay}</strong> productos de una
-              compra de {active.maxDiscountedUnitsPerDay} o más · 1 compra con descuento al día
+              compra de {active.maxDiscountedUnitsPerDay + 1} o más · 1 compra con descuento al día
             </li>
             <li>
               {active.birthdayGiftMaxAmount > 0 ? (
@@ -124,13 +125,13 @@ function PolicyDialog({
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     startTransition(async () => {
-      const result = await updateDiscountPolicy({
+      const result = await safeAction(() => updateDiscountPolicy({
         maxDiscountedUnitsPerDay: Number(units),
         pointsPerSol: Number(points),
         redeemPointsPerSol: Number(redeemRate),
         minRedeemPoints: Number(redeemMin),
         birthdayGiftMaxAmount: Number(gift),
-      });
+      }));
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -159,8 +160,8 @@ function PolicyDialog({
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
               id="units"
-              label="Productos con descuento por compra (mínimo para aplicar)"
-              hint="Ej. 3: con 3 o más productos, el % va en 3; con 1 o 2, sin descuento. Una compra con descuento al día."
+              label="Productos con descuento por compra"
+              hint="Ej. 3: el descuento se activa cuando lleva más de 3 (desde 4) y va en 3 de ellos. Una compra con descuento al día."
               value={units}
               onChange={setUnits}
               step="1"

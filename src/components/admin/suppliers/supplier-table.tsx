@@ -2,7 +2,7 @@
 
 import {
   BookOpenIcon,
-  PencilIcon,
+  SquarePenIcon,
   PhoneIcon,
   RotateCcwIcon,
   Trash2Icon,
@@ -29,6 +29,7 @@ import { DataTablePagination } from "../data-table-pagination";
 import { RowActions } from "../row-actions";
 import { StatusBadge } from "../status-badge";
 import { type SupplierCategoryOption, SupplierForm } from "./supplier-form";
+import { safeAction } from "@/lib/safe-action";
 
 const COLUMNS = [
   ID_COLUMN,
@@ -55,7 +56,7 @@ export function SupplierTable({
 
   function toggle(supplier: Supplier) {
     startTransition(async () => {
-      const result = await setSupplierActive(supplier.id, !supplier.isActive);
+      const result = await safeAction(() => setSupplierActive(supplier.id, !supplier.isActive));
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -131,6 +132,20 @@ export function SupplierTable({
           </TableCell>
           <TableCell className="text-xs">
             {formatDeliverySchedule(
+              supplier.orderDays,
+              supplier.orderTimeFrom,
+              supplier.orderTimeTo,
+            ) && (
+              <div>
+                <span className="text-muted-foreground">Pedido: </span>
+                {formatDeliverySchedule(
+                  supplier.orderDays,
+                  supplier.orderTimeFrom,
+                  supplier.orderTimeTo,
+                )}
+              </div>
+            )}
+            {formatDeliverySchedule(
               supplier.deliveryDays,
               supplier.deliveryTimeFrom,
               supplier.deliveryTimeTo,
@@ -184,7 +199,7 @@ function SupplierActions({
           </DropdownMenuLinkItem>
         )}
         <DropdownMenuItem onClick={() => editDialog.open(null)}>
-          <PencilIcon />
+          <SquarePenIcon />
           Editar
         </DropdownMenuItem>
         <DropdownMenuSeparator />

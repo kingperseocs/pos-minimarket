@@ -1,14 +1,9 @@
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
-import type {
-  Supplier,
-  SupplierBankAccount,
-  SupplierData,
-} from "@/domain/entities/supplier";
+import type { Supplier, SupplierData } from "@/domain/entities/supplier";
 import type { SupplierRepository } from "@/domain/repositories/supplier-repository";
 import { db } from "@/infrastructure/db/client";
 import {
   categories,
-  supplierBankAccounts,
   supplierCategories,
   suppliers,
 } from "@/infrastructure/db/schema";
@@ -16,16 +11,10 @@ import type { Tx } from "./stock-ledger";
 
 type SupplierRow = typeof suppliers.$inferSelect;
 
-// Attaches each supplier's categories and bank accounts (one extra query
-// each, not one per row).
+// Attaches each supplier's categories (one extra query, not one per row).
 async function withCategories(rows: SupplierRow[]): Promise<Supplier[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((row) => row.id);
-  const accounts = await db
-    .select()
-    .from(supplierBankAccounts)
-    .where(inArray(supplierBankAccounts.supplierId, ids))
-    .orderBy(asc(supplierBankAccounts.sortOrder), asc(supplierBankAccounts.id));
   const links = await db
     .select({
       supplierId: supplierCategories.supplierId,
@@ -51,21 +40,24 @@ async function withCategories(rows: SupplierRow[]): Promise<Supplier[]> {
     website: row.website,
     claimsContactName: row.claimsContactName,
     claimsPhone: row.claimsPhone,
+    orderDays: [...row.orderDays].sort((a, b) => a - b),
+    orderTimeFrom: row.orderTimeFrom,
+    orderTimeTo: row.orderTimeTo,
     deliveryDays: [...row.deliveryDays].sort((a, b) => a - b),
     deliveryTimeFrom: row.deliveryTimeFrom,
     deliveryTimeTo: row.deliveryTimeTo,
     driverName: row.driverName,
     driverPhone: row.driverPhone,
+    banks: row.banks,
     acceptsYapePlin: row.acceptsYapePlin,
     yapePlinPhone: row.yapePlinPhone,
     givesCredit: row.givesCredit,
     creditDays: row.creditDays,
-    bankAccounts: accounts
-      .filter((account) => account.supplierId === row.id)
-      .map(({ bank, accountNumber, cci }) => ({ bank, accountNumber, cci })),
     catalogUrl: row.catalogUrl,
     notes: row.notes,
     isActive: row.isActive,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
     categories: links
       .filter((link) => link.supplierId === row.id)
       .map(({ id, name }) => ({ id, name })),
@@ -73,29 +65,9 @@ async function withCategories(rows: SupplierRow[]): Promise<Supplier[]> {
 }
 
 function toColumns(data: SupplierData) {
-  const { categoryIds, bankAccounts, ...columns } = data;
+  const { categoryIds, ...columns } = data;
   void categoryIds;
-  void bankAccounts;
   return columns;
-}
-
-async function replaceBankAccounts(
-  tx: Tx,
-  supplierId: number,
-  accounts: SupplierBankAccount[],
-) {
-  await tx
-    .delete(supplierBankAccounts)
-    .where(eq(supplierBankAccounts.supplierId, supplierId));
-  if (accounts.length > 0) {
-    await tx.insert(supplierBankAccounts).values(
-      accounts.map((account, sortOrder) => ({
-        supplierId,
-        ...account,
-        sortOrder,
-      })),
-    );
-  }
 }
 
 async function replaceCategories(
@@ -177,7 +149,6 @@ export class DrizzleSupplierRepository implements SupplierRepository {
         .values(toColumns(data))
         .returning({ id: suppliers.id });
       await replaceCategories(tx, row.id, data.categoryIds);
-      await replaceBankAccounts(tx, row.id, data.bankAccounts);
     });
   }
 
@@ -188,7 +159,6 @@ export class DrizzleSupplierRepository implements SupplierRepository {
         .set({ ...toColumns(data), updatedAt: new Date() })
         .where(eq(suppliers.id, id));
       await replaceCategories(tx, id, data.categoryIds);
-      await replaceBankAccounts(tx, id, data.bankAccounts);
     });
   }
 

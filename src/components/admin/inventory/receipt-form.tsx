@@ -9,6 +9,7 @@ import { DraftControls, toastCleared } from "@/components/admin/form-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Label } from "@/components/ui/label";
 import { PaperNote } from "@/components/ui/paper-note";
 import {
@@ -37,7 +38,9 @@ import { buildBarcodeIndex } from "@/domain/services/barcode-scan";
 import type { CaptureSource } from "@/domain/value-objects/capture-source";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useScanner } from "@/hooks/use-scanner";
+import { useQuickProduct } from "@/components/scanner/quick-product-sheet";
 import { InvoicePhotoField } from "./invoice-photo-field";
+import { safeAction } from "@/lib/safe-action";
 
 export type ReceiptProductOption = {
   id: number;
@@ -55,6 +58,10 @@ export type ReceiptPresentationOption = {
   productId: number;
   name: string;
   unitsTotal: number;
+  // What it contains (another pack; null = units) and how many: to explain
+  // "cada Caja trae 18 Paquetes de 2 unidades" while receiving.
+  parentId?: number | null;
+  qtyOfParent?: number;
   barcode: string | null;
   // The supplier's code for this pack (800436), to tell it on the invoice.
   supplierCode: string | null;
@@ -63,6 +70,10 @@ export type ReceiptSupplierOption = {
   id: number;
   name: string;
   categoryIds: number[];
+  // When it delivers (0 = Sunday … 6), for "Llegan hoy" in the Almacén.
+  deliveryDays: number[];
+  deliveryTimeFrom: string | null;
+  deliveryTimeTo: string | null;
 };
 
 // Select values are strings; these stand for "no supplier" / "by the unit".
@@ -234,16 +245,20 @@ export function ReceiptForm({
   // The line the last scan went to, highlighted so the count can be checked.
   const [scannedKey, setScannedKey] = useState<string | null>(null);
 
-  // Each trigger on a box adds 1 Caja; on a loose unit, 1 unit.
-  const { lastScanAt } = useScanner((code, source) => {
+  // "Código no registrado": register it here; the scan counts once saved.
+  const quickProduct = useQuickProduct({
+    knownCodes: barcodes,
+    onReady: (code) => handleCode(code, "scan"),
+  });
+  // Each scan of a box adds 1 Caja; of a loose unit, 1 unit.
+  function handleCode(code: string, source: CaptureSource) {
+    if (quickProduct.open) return;
     const target = barcodes.get(code);
     const product = target && products.find((p) => p.id === target.productId);
     if (!target || !product) {
+      // Not in the catalog yet: register it right here, then it counts.
       feedback.fail();
-      toast.error("Código no registrado", {
-        id: "scan-unknown",
-        description: `${code}. Elige el producto de la lista y pide al administrador que registre el código.`,
-      });
+      quickProduct.offer(code);
       return;
     }
     const presentation =
@@ -277,14 +292,16 @@ export function ReceiptForm({
     requestAnimationFrame(() =>
       document.getElementById(`line-${key}`)?.scrollIntoView({ block: "center", behavior: "smooth" }),
     );
-  });
+  }
+  // A computer's keyboard: a code typed + Enter with nothing focused.
+  useScanner(handleCode);
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
     startTransition(async () => {
       if (reception) {
-        const result = await receiveShipment({
+        const result = await safeAction(() => receiveShipment({
           supplierId: supplier === NONE ? null : Number(supplier),
           note,
           invoicePhotoUrl: photoUrl,
@@ -295,20 +312,22 @@ export function ReceiptForm({
             expiresAt: productOf(line)?.tracksExpiry ? line.expiresAt : null,
             captureSource: line.captureSource,
           })),
-        });
+        }));
         if (!result.ok) {
           setError(result.error);
+          // The footer button may be far from the error text: say it there too.
+          toast.error(result.error, { id: "save-failed" });
           return;
         }
         toast.success(`Recepción #${result.data.id} registrada`, {
-          description: "Ya está en el Almacén. El administrador registrará la factura.",
+          description: "Ya está en Almacén-Home. El administrador registrará la factura.",
         });
         draft.clear();
         setPhotoUrl(null);
         router.push(doneHref);
         return;
       }
-      const result = await receiveGoods({
+      const result = await safeAction(() => receiveGoods({
         supplierId: supplier === NONE ? null : Number(supplier),
         docType,
         docNumber: docType === "ninguno" ? null : docNumber,
@@ -324,12 +343,14 @@ export function ReceiptForm({
           expiresAt: productOf(line)?.tracksExpiry ? line.expiresAt : null,
           captureSource: line.captureSource,
         })),
-      });
+      }));
       if (!result.ok) {
         setError(result.error);
+        // The footer button may be far from the error text: say it there too.
+        toast.error(result.error, { id: "save-failed" });
         return;
       }
-      toast.success(`Ingreso #${result.data.id} registrado en el Almacén`);
+      toast.success(`Ingreso #${result.data.id} registrado en Almacén-Home`);
       draft.clear();
       router.push(doneHref);
     });
@@ -341,26 +362,18 @@ export function ReceiptForm({
         <CardContent className="grid gap-4 sm:grid-cols-3">
           <div className="flex flex-col gap-2">
             <Label htmlFor="receipt-supplier" required={reception}>Proveedor</Label>
-            <Select
-              value={supplier}
-              onValueChange={(value) => value && setSupplier(value as string)}
-              items={[
-                { value: NONE, label: reception ? "Elige el proveedor" : "Sin proveedor" },
+            <SearchableSelect
+              id="receipt-supplier"
+              value={supplier === NONE ? (reception ? null : NONE) : supplier}
+              onValueChange={(value) => value && setSupplier(value)}
+              placeholder="Elige el proveedor"
+              searchPlaceholder="Buscar proveedor…"
+              emptyText="Ningún proveedor coincide"
+              options={[
+                ...(reception ? [] : [{ value: NONE, label: "Sin proveedor" }]),
                 ...suppliers.map((s) => ({ value: String(s.id), label: s.name })),
               ]}
-            >
-              <SelectTrigger id="receipt-supplier" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {!reception && <SelectItem value={NONE}>Sin proveedor</SelectItem>}
-                {suppliers.map((s) => (
-                  <SelectItem key={s.id} value={String(s.id)}>
-                    {s.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            />
           </div>
           {reception ? (
             <div className="sm:col-span-2">
@@ -413,9 +426,10 @@ export function ReceiptForm({
 
       <div className="flex flex-col gap-3">
         <h2 className="font-heading font-semibold">Productos que llegaron</h2>
-        <ScanHint lastScanAt={lastScanAt} flash={feedback.flash}>
-          Dispara el lector sobre cada caja: suma 1 por disparo.
+        <ScanHint flash={feedback.flash} onScan={(code) => handleCode(code, "scan")}>
+          Escanea cada caja: suma 1 por lectura. Si el código es nuevo, lo registras ahí mismo.
         </ScanHint>
+        {quickProduct.sheet}
         {products.length === 0 && (
           <p className="text-sm text-muted-foreground">
             Primero registra productos en Productos.
@@ -447,32 +461,27 @@ export function ReceiptForm({
                 <div className="flex items-end gap-2">
                   <div className="flex flex-1 flex-col gap-2">
                     <Label htmlFor={`product-${line.key}`} required>Producto {index + 1}</Label>
-                    <Select
+                    <SearchableSelect
+                      id={`product-${line.key}`}
                       value={line.productId || null}
                       onValueChange={(value) =>
                         value &&
                         update(line.key, {
-                          productId: value as string,
+                          productId: value,
                           presentation: UNIT,
                           captureSource: "manual",
                         })
                       }
-                      items={orderedProducts.map((p) => ({
+                      placeholder="Elige el producto"
+                      searchPlaceholder="Buscar por nombre o código…"
+                      emptyText="Ningún producto coincide"
+                      options={orderedProducts.map((p) => ({
                         value: String(p.id),
                         label: p.name,
+                        // Searchable by its barcode too.
+                        hint: p.barcode ?? undefined,
                       }))}
-                    >
-                      <SelectTrigger id={`product-${line.key}`} className="w-full">
-                        <SelectValue placeholder="Elige el producto" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {orderedProducts.map((p) => (
-                          <SelectItem key={p.id} value={String(p.id)}>
-                            {p.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    />
                   </div>
                   <Button
                     type="button"
@@ -589,7 +598,7 @@ export function ReceiptForm({
                 {reception ? (
                   units > 0 && (
                     <p className="text-right text-sm text-muted-foreground tabular-nums">
-                      Entran al Almacén: <strong className="text-foreground">{units} unidades</strong>
+                      Entran a Almacén-Home: <strong className="text-foreground">{units} {units === 1 ? "und" : "unds"}</strong>
                     </p>
                   )
                 ) : (
@@ -638,7 +647,7 @@ export function ReceiptForm({
                       )}
                     >
                       {Number(line.received) < units
-                        ? `Faltan ${units - Number(line.received)} unidades: entran ${line.received} al Almacén y la diferencia queda anotada para reclamar al proveedor.`
+                        ? `Faltan ${units - Number(line.received)} unidades: entran ${line.received} a Almacén-Home y la diferencia queda anotada para reclamar al proveedor.`
                         : `Sobran ${Number(line.received) - units} unidades: entran ${line.received} y la diferencia queda anotada para revisar.`}
                     </p>
                   )}

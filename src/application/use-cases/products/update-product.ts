@@ -11,6 +11,7 @@ import {
 } from "./create-packaging";
 import { ensureBarcodeFree } from "./ensure-barcode";
 import { ensureAssignableCategory } from "./ensure-category";
+import { ensureStockLevels } from "./ensure-stock-levels";
 import { imageKeyFromUrl } from "./upload-product-image";
 
 export async function updateProductUseCase(
@@ -30,6 +31,7 @@ export async function updateProductUseCase(
     data.categoryId,
     previous.categoryId,
   );
+  await ensureStockLevels(repos.categories, data);
   await ensureBarcodeFree(repos, data.barcode, { productId: data.id });
   const { packaging, ...product } = data;
   if (packaging) {

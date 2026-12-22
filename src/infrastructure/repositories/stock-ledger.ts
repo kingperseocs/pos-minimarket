@@ -1,13 +1,16 @@
 import { and, asc, eq, gt, sql } from "drizzle-orm";
-import type { StockMovementType } from "@/domain/entities/inventory";
+import { STOCK_MOVEMENT_LABELS, type StockMovementType } from "@/domain/entities/inventory";
 import type { SaleRecord } from "@/domain/entities/sale";
+import { counterAfterMovement } from "@/domain/services/counter-stock";
 import { consumeFefo } from "@/domain/services/expiry";
 import { aggregateQuantities } from "@/domain/services/stock-count";
 import { storeDateKey } from "@/domain/value-objects/store-time";
 import type { db } from "@/infrastructure/db/client";
 import {
   auditEvents,
+  counterMovements,
   locations,
+  products,
   stockLevels,
   stockLots,
   stockMovements,
@@ -50,30 +53,56 @@ export async function recordMovement(tx: Tx, input: MovementInput) {
 
   if (!movement) return null;
 
-  // The upsert row-locks the balance, so concurrent sales of the same
+  // The balance row exists, then is row-locked: concurrent sales of the same
   // product queue up here and each one sees the previous balance.
-  const [level] = await tx
+  const key = and(
+    eq(stockLevels.productId, input.productId),
+    eq(stockLevels.locationId, input.locationId),
+  );
+  await tx
     .insert(stockLevels)
-    .values({
-      productId: input.productId,
-      locationId: input.locationId,
-      quantity: input.qtyDelta,
-    })
-    .onConflictDoUpdate({
-      target: [stockLevels.productId, stockLevels.locationId],
-      set: {
-        quantity: sql`${stockLevels.quantity} + ${input.qtyDelta}`,
-        updatedAt: new Date(),
-      },
-    })
-    .returning({ quantity: stockLevels.quantity });
+    .values({ productId: input.productId, locationId: input.locationId, quantity: 0 })
+    .onConflictDoNothing();
+  const [before] = await tx
+    .select({ quantity: stockLevels.quantity, counter: stockLevels.counterQuantity })
+    .from(stockLevels)
+    .where(key)
+    .for("update");
+
+  // The total and, at the kiosk, its counter (mostrador) move together, in
+  // one statement: the counter can never exceed the total.
+  const quantity = before.quantity + input.qtyDelta;
+  const counterMove = counterAfterMovement({
+    type: input.type,
+    counter: before.counter,
+    qtyDelta: input.qtyDelta,
+    total: quantity,
+  });
+  await tx
+    .update(stockLevels)
+    .set({ quantity, counterQuantity: counterMove?.counter ?? before.counter, updatedAt: new Date() })
+    .where(key);
 
   await tx
     .update(stockMovements)
-    .set({ balanceAfter: level.quantity })
+    .set({ balanceAfter: quantity })
     .where(eq(stockMovements.id, movement.id));
 
-  return level.quantity;
+  if (counterMove) {
+    await tx.insert(counterMovements).values({
+      productId: input.productId,
+      locationId: input.locationId,
+      type: counterMove.type,
+      qtyDelta: counterMove.counter - before.counter,
+      balanceAfter: counterMove.counter,
+      stockMovementId: movement.id,
+      note: counterMove.type === "adjustment" ? STOCK_MOVEMENT_LABELS[input.type] : null,
+      actorId: input.actorId,
+      occurredAt: input.occurredAt,
+    });
+  }
+
+  return quantity;
 }
 
 // Units leaving a location come out of its dated lots, soonest expiry first
@@ -164,14 +193,17 @@ export interface SaleStockProduct {
 // Sold units leave the shop floor. A sale is never blocked for lack of
 // stock (it may have been made offline): the balance goes negative and the
 // admin is alerted, since it means a transfer or a count was not recorded.
+// Every product sold moves stock, even one whose stock was never loaded: the
+// sale starts tracking it, so it shows up (negative) in Inventario and in the
+// daily count, and its first count sets the real balance.
 export async function moveStockForSale(
   tx: Tx,
   record: SaleRecord,
   saleId: number,
   catalog: Map<number, SaleStockProduct>,
 ) {
-  const tracked = [...aggregateQuantities(record.items)].filter(
-    ([productId]) => catalog.get(productId)?.trackStock,
+  const tracked = [...aggregateQuantities(record.items)].filter(([productId]) =>
+    catalog.has(productId),
   );
   if (tracked.length === 0) return;
 
@@ -214,7 +246,17 @@ export async function moveStockForSale(
       }
     }
 
-    if (balance !== null && balance < 0) {
+    if (balance !== null && !product.trackStock) {
+      await tx
+        .update(products)
+        .set({ trackStock: true, updatedAt: new Date() })
+        .where(eq(products.id, productId));
+    }
+
+    // Only for a product whose stock was loaded: one never received nor
+    // counted would raise an event per sale; Inventario already lists it as
+    // sold without stock until it is counted.
+    if (balance !== null && balance < 0 && product.trackStock) {
       await tx.insert(auditEvents).values({
         type: "sold_without_stock",
         actorId: record.cashierId,

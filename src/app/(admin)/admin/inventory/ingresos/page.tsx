@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { listReceiptsUseCase } from "@/application/use-cases/inventory/receive-goods";
 import { DataTable, ID_COLUMN, IdCell } from "@/components/admin/data-table";
 import { PageHeader } from "@/components/admin/page-header";
+import { StockFlowGuide } from "@/components/admin/inventory/stock-flow-guide";
 import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -140,9 +141,14 @@ async function ReceiptsContent({ filter }: { filter: Filter }) {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Ingresos al Almacén"
+        title="Ingresos a Almacén-Home"
         description="Toda la mercadería que entró, con su documento."
-        action={newReceiptButton}
+        action={
+          <div className="flex items-center gap-2">
+            <StockFlowGuide />
+            {newReceiptButton}
+          </div>
+        }
       />
       {all.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
@@ -172,13 +178,13 @@ async function ReceiptsContent({ filter }: { filter: Filter }) {
         <p className="rounded-xl border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
           {filter === "unpaid"
             ? "No hay facturas por pagar."
-            : "Todas las recepciones del Almacén ya tienen su factura."}
+            : "Todas las recepciones de Almacén-Home ya tienen su factura."}
         </p>
       ) : receipts.length === 0 ? (
         <EmptyState
           icon={PackagePlusIcon}
           title="Aún no ingresó mercadería"
-          description="Cuando llegue un pedido del proveedor, regístralo aquí. Así el stock empieza en el Almacén."
+          description="Cuando llegue un pedido del proveedor, regístralo aquí. Así el stock empieza en Almacén-Home."
           action={newReceiptButton}
         />
       ) : (

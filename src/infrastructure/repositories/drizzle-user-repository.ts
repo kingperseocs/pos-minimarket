@@ -2,6 +2,7 @@ import { asc, eq } from "drizzle-orm";
 import type { User, UserWithCredentials } from "@/domain/entities/user";
 import type {
   CreateUserData,
+  UpdateUserData,
   UserRepository,
 } from "@/domain/repositories/user-repository";
 import { db } from "@/infrastructure/db/client";
@@ -14,6 +15,8 @@ function toUser(row: typeof users.$inferSelect): UserWithCredentials {
     username: row.username,
     role: row.role,
     isActive: row.isActive,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
     passwordHash: row.passwordHash,
   };
 }
@@ -57,6 +60,20 @@ export class DrizzleUserRepository implements UserRepository {
       passwordHash: data.passwordHash,
       role: data.role,
     });
+  }
+
+  async update(id: number, data: UpdateUserData): Promise<void> {
+    await db
+      .update(users)
+      .set({ name: data.name, username: data.username, updatedAt: new Date() })
+      .where(eq(users.id, id));
+  }
+
+  async setPasswordHash(id: number, passwordHash: string): Promise<void> {
+    await db
+      .update(users)
+      .set({ passwordHash, updatedAt: new Date() })
+      .where(eq(users.id, id));
   }
 
   async setActive(id: number, isActive: boolean): Promise<void> {

@@ -21,6 +21,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { MultiCombobox } from "@/components/ui/multi-combobox";
 import { cn } from "@/lib/utils";
+import { safeAction } from "@/lib/safe-action";
 
 export type SupplierChoice = {
   id: number;
@@ -55,10 +56,10 @@ export function CategorySuppliersDialog({
   function save() {
     setError(null);
     startTransition(async () => {
-      const result = await assignCategorySuppliers({
+      const result = await safeAction(() => assignCategorySuppliers({
         categoryId: category.id,
         supplierIds: selected.map(Number),
-      });
+      }));
       if (!result.ok) {
         setError(result.error);
         return;

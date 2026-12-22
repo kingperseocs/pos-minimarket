@@ -1,0 +1,4 @@
+ALTER TABLE "transfer_request_items" ADD COLUMN "id_presentation" integer;--> statement-breakpoint
+ALTER TABLE "transfer_request_items" ADD COLUMN "quantity" integer;--> statement-breakpoint
+ALTER TABLE "transfer_request_items" ADD CONSTRAINT "transfer_request_items_presentation_fk" FOREIGN KEY ("id_presentation") REFERENCES "public"."product_presentations"("id_presentation") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "transfer_request_items" ADD CONSTRAINT "transfer_request_items_presentation_qty" CHECK (("transfer_request_items"."id_presentation" IS NULL) = ("transfer_request_items"."quantity" IS NULL) AND ("transfer_request_items"."quantity" IS NULL OR "transfer_request_items"."quantity" > 0));

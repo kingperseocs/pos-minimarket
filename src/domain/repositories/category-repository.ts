@@ -11,6 +11,9 @@ export interface CategoryData {
   sortOrder: number;
   tracksExpiry: boolean;
   expiryWarningDays: number;
+  minStock: number;
+  criticalStock: number | null;
+  counterMin: number | null;
 }
 
 export interface CategoryRepository {

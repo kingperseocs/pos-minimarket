@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { loadReceiptFormData } from "@/components/admin/inventory/form-data";
 import { InvoiceForm } from "@/components/admin/inventory/invoice-form";
+import { InvoicePhotoAttach } from "@/components/admin/inventory/invoice-photo-attach";
 import { PageHeader } from "@/components/admin/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { PageSkeleton } from "@/components/layout/page-skeleton";
@@ -81,9 +82,10 @@ async function InvoiceContent({ id }: { id: number }) {
               </a>
             ) : (
               <p className="rounded-xl border bg-muted/30 p-4 text-sm text-muted-foreground">
-                El almacén no tomó foto. Usa la factura en papel.
+                Almacén-Home aún no subió la foto. Súbela aquí o usa la factura en papel.
               </p>
             )}
+            <InvoicePhotoAttach receiptId={receipt.id} photoUrl={receipt.invoicePhotoUrl} />
           </aside>
         </div>
       )}

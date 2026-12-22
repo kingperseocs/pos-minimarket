@@ -13,6 +13,8 @@ import { cn } from "@/lib/utils";
 export type DataTableColumn = {
   label: string;
   className?: string;
+  // Small help next to the label, e.g. an (i) popover.
+  hint?: React.ReactNode;
 };
 
 // Every admin table starts with the record's numeric id (id_<entity>).
@@ -52,19 +54,26 @@ export function DataTable({
   children: React.ReactNode;
 }) {
   return (
-    <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
+    <div className="overflow-hidden rounded-lg border bg-card">
       <Table>
-        <TableHeader className="bg-muted/50">
+        <TableHeader className="bg-card">
           <TableRow className="hover:bg-transparent">
             {columns.map((column) => (
               <TableHead
                 key={column.label}
                 className={cn(
-                  "h-11 px-4 text-xs font-medium tracking-wide text-muted-foreground uppercase",
+                  "h-11 px-4 text-xs font-semibold tracking-wide text-foreground uppercase",
                   column.className,
                 )}
               >
-                {column.label}
+                {column.hint ? (
+                  <span className="inline-flex items-center gap-0.5 normal-case">
+                    <span className="uppercase">{column.label}</span>
+                    {column.hint}
+                  </span>
+                ) : (
+                  column.label
+                )}
               </TableHead>
             ))}
           </TableRow>

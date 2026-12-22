@@ -17,6 +17,18 @@ export interface AuditRepository {
     types?: AuditEventType[];
     limit: number;
   }): Promise<AuditEvent[]>;
+  // One page of the audit log, with how many events match in total.
+  // `search` looks in names, DNI, IP and the payload; `searchTypes` are the
+  // event types whose label contains the same text.
+  pageEvents(filter: {
+    from: Date;
+    to: Date;
+    types?: AuditEventType[];
+    search?: string;
+    searchTypes?: AuditEventType[];
+    offset: number;
+    limit: number;
+  }): Promise<{ rows: AuditEvent[]; total: number }>;
   // Failed "Mis puntos" logins for a worker since the given time (lockout).
   countStatementFailuresSince(workerId: number, since: Date): Promise<number>;
   cashierSummary(from: Date, to: Date): Promise<CashierAuditSummary[]>;

@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2Icon } from "lucide-react";
+import { CheckCircle2Icon, ChevronDownIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -11,21 +11,21 @@ import {
   lotLinesTotal,
   newLotLine,
 } from "@/components/admin/inventory/lot-lines-field";
-import { EmptyState } from "@/components/empty-state";
-import { Badge } from "@/components/ui/badge";
 import { DraftControls, toastCleared } from "@/components/admin/form-dialog";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import type { DailyCountProduct } from "@/domain/entities/daily-count";
-import { COUNT_REASON_LABELS } from "@/domain/services/daily-count";
+import { EmptyState } from "@/components/empty-state";
 import { QuantityStepper } from "@/components/scanner/quantity-stepper";
 import { ScanHint, useScanFlash } from "@/components/scanner/scanner-status";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { SearchableSelect } from "@/components/ui/searchable-select";
+import type { DailyCountProduct } from "@/domain/entities/daily-count";
+import { COUNT_REASON_LABELS } from "@/domain/services/daily-count";
 import type { CaptureSource } from "@/domain/value-objects/capture-source";
 import { storeDateKey } from "@/domain/value-objects/store-time";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useScanner } from "@/hooks/use-scanner";
 import { cn } from "@/lib/utils";
+import { safeAction } from "@/lib/safe-action";
 
 // none: "No hay ninguno" for products counted by expiry date.
 // source: null until touched; "scan" while only the reader added to it.
@@ -39,54 +39,75 @@ type Entry = {
 // A unit's or a box's code: a box adds all its units at once.
 export type CountCode = { barcode: string; productId: number; units: number };
 
-// Whoever counts writes what they see on the shelf; the system's number is
-// never shown, so the count is a real one.
+type DraftState = { entries: Record<number, Entry>; added: number[] };
+
+const blankEntry = (p: DailyCountProduct): Entry => ({
+  counted: "",
+  none: false,
+  source: null,
+  // Known dates are suggested; quantities are not.
+  lots: p.lotDates.length ? p.lotDates.map((d) => newLotLine(d)) : [newLotLine()],
+});
+
+const isDone = (p: DailyCountProduct, entry: Entry | undefined) =>
+  !!entry && (p.tracksExpiry ? entry.none || lotLinesTotal(entry.lots) > 0 : entry.counted !== "");
+
+const countedUnits = (p: DailyCountProduct, entry: Entry) =>
+  p.tracksExpiry ? (entry.none ? 0 : lotLinesTotal(entry.lots)) : Number(entry.counted) || 0;
+
+// The day's CheckList at one location, built for a phone: a select with a
+// search to jump to any product (today's, or another one to add), one
+// short row per product that unfolds to count it, and the save button
+// always at hand. Whoever counts never sees the system's number.
 export function DailyCountForm({
   locationId,
   locationName,
   products,
+  others,
   codes,
 }: {
   locationId: number;
   locationName: string;
+  // Suggested by the system today (they must all be counted).
   products: DailyCountProduct[];
+  // The rest at this location, to add by hand.
+  others: DailyCountProduct[];
   codes: CountCode[];
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const blankEntries = (): Record<number, Entry> =>
-    Object.fromEntries(
-      products.map((p) => [
-        p.productId,
-        {
-          counted: "",
-          none: false,
-          source: null,
-          // Known dates are suggested; quantities are not.
-          lots: p.lotDates.length ? p.lotDates.map((d) => newLotLine(d)) : [newLotLine()],
-        },
-      ]),
-    );
-  const [entries, setEntries] = useState<Record<number, Entry>>(blankEntries);
+  const [added, setAdded] = useState<number[]>([]);
+  const [openId, setOpenId] = useState<number | null>(null);
+  const blankEntries = (list: DailyCountProduct[]): Record<number, Entry> =>
+    Object.fromEntries(list.map((p) => [p.productId, blankEntry(p)]));
+  const [entries, setEntries] = useState<Record<number, Entry>>(() => blankEntries(products));
 
-  // A count half-done survives leaving the page or reloading it — for today
-  // only: tomorrow's count starts fresh.
-  const draft = useFormDraft<Record<number, Entry>>({
-    key: `daily-count:${locationId}:${storeDateKey(new Date())}`,
-    values: entries,
-    baseline: blankEntries(),
-    enabled: products.length > 0,
-    onRestore: applyEntries,
+  const addedProducts = added
+    .map((id) => others.find((p) => p.productId === id))
+    .filter((p): p is DailyCountProduct => p !== undefined)
+    .map((p) => ({ ...p, reasons: ["added" as const] }));
+  const list = [...products, ...addedProducts];
+
+  // A CheckList half-done survives leaving the page or reloading it — for
+  // today only: tomorrow's starts fresh.
+  const draft = useFormDraft<DraftState>({
+    key: `daily-count:v2:${locationId}:${storeDateKey(new Date())}`,
+    values: { entries, added },
+    baseline: { entries: blankEntries(products), added: [] },
+    enabled: products.length + others.length > 0,
+    onRestore: applyDraft,
   });
 
-  function applyEntries(next: Record<number, Entry>) {
-    // Only today's products; anything new on the list starts blank.
-    const blank = blankEntries();
+  function applyDraft(next: DraftState) {
+    const keep = (next.added ?? []).filter((id) => others.some((p) => p.productId === id));
+    const all = [...products, ...others.filter((p) => keep.includes(p.productId))];
+    const blank = blankEntries(all);
+    setAdded(keep);
     setEntries(
       Object.fromEntries(
-        products.map((p) => {
-          const saved = next[p.productId];
+        all.map((p) => {
+          const saved = next.entries?.[p.productId];
           return [p.productId, saved ? { ...blank[p.productId], ...saved } : blank[p.productId]];
         }),
       ),
@@ -94,40 +115,64 @@ export function DailyCountForm({
   }
 
   function handleClear() {
-    const before = entries;
-    applyEntries(blankEntries());
+    const before = { entries, added };
+    applyDraft({ entries: blankEntries(products), added: [] });
+    setOpenId(null);
     draft.clear();
     setError(null);
-    toastCleared(() => applyEntries(before), "Conteo limpiado");
+    toastCleared(() => applyDraft(before), "CheckList limpiado");
+  }
+
+  function update(productId: number, patch: Partial<Entry>) {
+    setEntries((prev) => ({ ...prev, [productId]: { ...prev[productId], ...patch } }));
+  }
+
+  // Opens a product's row (adding it when it isn't on today's list) and
+  // brings it into view.
+  function openProduct(productId: number) {
+    if (!list.some((p) => p.productId === productId)) {
+      const extra = others.find((p) => p.productId === productId);
+      if (!extra) return;
+      setAdded((prev) => [...prev, productId]);
+      setEntries((prev) => ({ ...prev, [productId]: prev[productId] ?? blankEntry(extra) }));
+      toast.success(`${extra.productName} agregado al CheckList`);
+    }
+    setOpenId(productId);
+    requestAnimationFrame(() =>
+      document
+        .getElementById(`count-row-${productId}`)
+        ?.scrollIntoView({ block: "start", behavior: "smooth" }),
+    );
   }
 
   const feedback = useScanFlash();
-  const [scannedId, setScannedId] = useState<number | null>(null);
-  const { lastScanAt } = useScanner((code, source) => {
+  function handleCode(code: string, source: CaptureSource) {
     const match = codes.find((c) => c.barcode === code);
-    const product = match && products.find((p) => p.productId === match.productId);
+    const product =
+      match &&
+      (list.find((p) => p.productId === match.productId) ??
+        others.find((p) => p.productId === match.productId));
     if (!match || !product) {
       feedback.fail();
-      toast.error("Ese producto no está en el conteo de hoy", {
+      toast.error("Ese producto no está en esta ubicación", {
         id: "scan-unknown",
         description: `Código ${code}.`,
       });
       return;
     }
-    const entry = entries[product.productId];
+    openProduct(product.productId);
+    const entry = entries[product.productId] ?? blankEntry(product);
     const nextSource: CaptureSource =
       entry.source === null || entry.source === "scan" ? source : "manual";
-    setScannedId(product.productId);
-    requestAnimationFrame(() =>
-      document
-        .getElementById(`count-card-${product.productId}`)
-        ?.scrollIntoView({ block: "center", behavior: "smooth" }),
-    );
     if (!product.tracksExpiry) {
-      update(product.productId, {
-        counted: String((Number(entry.counted) || 0) + match.units),
-        source: nextSource,
-      });
+      setEntries((prev) => ({
+        ...prev,
+        [product.productId]: {
+          ...entry,
+          counted: String((Number(entry.counted) || 0) + match.units),
+          source: nextSource,
+        },
+      }));
       feedback.ok();
       return;
     }
@@ -135,10 +180,14 @@ export function DailyCountForm({
     // there is a single date line to add to.
     if (entry.lots.length === 1 && !entry.none) {
       const [lot] = entry.lots;
-      update(product.productId, {
-        lots: [{ ...lot, quantity: String((Number(lot.quantity) || 0) + match.units) }],
-        source: nextSource,
-      });
+      setEntries((prev) => ({
+        ...prev,
+        [product.productId]: {
+          ...entry,
+          lots: [{ ...lot, quantity: String((Number(lot.quantity) || 0) + match.units) }],
+          source: nextSource,
+        },
+      }));
       feedback.ok();
       return;
     }
@@ -147,29 +196,44 @@ export function DailyCountForm({
       id: "scan-lots",
       description: "Escribe cuántos hay en cada fecha de vencimiento.",
     });
-  });
+  }
+  // A computer's keyboard: a code typed + Enter with nothing focused.
+  useScanner(handleCode);
 
-  if (products.length === 0) {
+  if (products.length === 0 && others.length === 0) {
     return (
       <EmptyState
         icon={CheckCircle2Icon}
-        title={`Nada que contar hoy en ${locationName}`}
-        description="Ya se contó lo necesario, o aún no hay mercadería aquí. Vuelve mañana."
+        title={`Nada que contar en ${locationName}`}
+        description="Aún no hay mercadería aquí. Vuelve cuando llegue."
       />
     );
   }
 
-  function update(productId: number, patch: Partial<Entry>) {
-    setEntries((prev) => ({ ...prev, [productId]: { ...prev[productId], ...patch } }));
-  }
+  const done = products.filter((p) => isDone(p, entries[p.productId])).length;
+  const total = products.length;
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
+    // Today's suggestions must all be counted; added ones only if touched.
+    const missing = products.filter((p) => !isDone(p, entries[p.productId]));
+    if (missing.length > 0) {
+      setError(
+        `Falta contar: ${missing.map((p) => p.productName).join(", ")}. Si no hay ninguno, pon 0 o marca «No hay ninguno».`,
+      );
+      openProduct(missing[0].productId);
+      return;
+    }
+    const toSend = list.filter((p) => isDone(p, entries[p.productId]));
+    if (toSend.length === 0) {
+      setError("Cuenta al menos un producto.");
+      return;
+    }
     startTransition(async () => {
-      const result = await submitDailyCount({
+      const result = await safeAction(() => submitDailyCount({
         locationId,
-        items: products.map((p) => {
+        items: toSend.map((p) => {
           const entry = entries[p.productId];
           const captureSource = entry.source ?? "manual";
           if (!p.tracksExpiry) {
@@ -185,14 +249,18 @@ export function DailyCountForm({
             captureSource,
           };
         }),
-      });
+      }));
       if (!result.ok) {
         setError(result.error);
+        // The footer button may be far from the error text: say it there too.
+        toast.error(result.error, { id: "save-failed" });
         return;
       }
       const { matched, pending } = result.data;
       draft.clear();
-      toast.success("Conteo guardado. ¡Gracias!", {
+      setAdded([]);
+      setOpenId(null);
+      toast.success("CheckList guardado. ¡Gracias!", {
         description:
           pending === 0
             ? `Los ${matched} productos coinciden con el sistema.`
@@ -202,103 +270,176 @@ export function DailyCountForm({
     });
   }
 
+  const listed = new Set(list.map((p) => p.productId));
+  const options = [
+    ...list.map((p) => ({
+      value: String(p.productId),
+      label: p.productName,
+      hint: isDone(p, entries[p.productId])
+        ? `✓ Contado · ${p.categoryName}`
+        : `${p.reasons.includes("added") ? "Agregado" : "De hoy"} · ${p.categoryName}`,
+    })),
+    ...others
+      .filter((p) => !listed.has(p.productId))
+      .map((p) => ({
+        value: String(p.productId),
+        label: p.productName,
+        hint: `+ Agregar al CheckList · ${p.categoryName}`,
+      })),
+  ];
+
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-      <p className="text-sm text-muted-foreground">
-        Cuenta lo que ves en {locationName} y escríbelo. Si no hay ninguno, pon 0.
-      </p>
-      <ScanHint lastScanAt={lastScanAt} flash={feedback.flash}>
-        O dispara el lector sobre cada unidad o caja: se suma solo.
-      </ScanHint>
-      {products.map((p, index) => {
-        const entry = entries[p.productId];
-        return (
-          <Card
-            key={p.productId}
-            id={`count-card-${p.productId}`}
-            className={cn(
-              "gap-0 overflow-hidden border-l-4 py-0",
-              entry.none || (p.tracksExpiry ? lotLinesTotal(entry.lots) > 0 : entry.counted !== "")
-                ? "border-l-emerald-500"
-                : "border-l-muted-foreground/30",
-              p.productId === scannedId && "ring-2 ring-primary",
-            )}
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="checklist-search">Buscar producto</Label>
+        <SearchableSelect
+          id="checklist-search"
+          label="Buscar producto"
+          value={openId === null ? null : String(openId)}
+          onValueChange={(value) => value && openProduct(Number(value))}
+          placeholder="Elige o busca un producto…"
+          searchPlaceholder="Nombre o código…"
+          searchThreshold={0}
+          options={options}
+          triggerClassName="h-11"
+        />
+        <ScanHint flash={feedback.flash} onScan={(code) => handleCode(code, "scan")}>
+          O escanea el código: abre el producto y suma solo.
+        </ScanHint>
+      </div>
+
+      {total > 0 && (
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between text-sm">
+            <span className="font-medium">
+              {done} de {total} contados
+            </span>
+            <span className="text-xs text-muted-foreground">en {locationName}</span>
+          </div>
+          <div
+            className="h-1.5 overflow-hidden rounded-full bg-muted"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={total}
+            aria-valuenow={done}
+            aria-label="Avance del CheckList"
           >
-            <div className="flex items-start justify-between gap-3 border-b bg-muted/30 px-4 py-3">
-              <div className="flex min-w-0 items-start gap-3">
-                <span className="mt-0.5 rounded-md bg-foreground/90 px-1.5 py-0.5 font-mono text-xs font-semibold text-background tabular-nums">
-                  {String(index + 1).padStart(2, "0")}
-                </span>
-                <div className="min-w-0 leading-tight">
-                  <div className="truncate font-semibold">{p.productName}</div>
-                  <div className="text-xs text-muted-foreground">{p.categoryName}</div>
-                </div>
-              </div>
-              <div className="flex flex-wrap justify-end gap-1">
-                {p.reasons.map((reason) => (
-                  <Badge key={reason} variant="outline" className="bg-background text-xs">
-                    {COUNT_REASON_LABELS[reason]}
-                  </Badge>
-                ))}
-              </div>
-            </div>
-            <CardContent className="flex flex-col gap-3 px-4 py-4">
-              {p.tracksExpiry ? (
-                <>
-                  <label
+            <div
+              className="h-full rounded-full bg-emerald-500 transition-all"
+              style={{ width: `${(done / total) * 100}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {list.length === 0 ? (
+        <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
+          Hoy no hay sugerencias en {locationName}. Si notas algo raro, búscalo arriba y cuéntalo.
+        </p>
+      ) : (
+        <ul className="flex flex-col divide-y overflow-hidden rounded-xl border bg-card">
+          {list.map((p, index) => {
+            const entry = entries[p.productId] ?? blankEntry(p);
+            const open = openId === p.productId;
+            const counted = isDone(p, entry);
+            return (
+              <li key={p.productId} id={`count-row-${p.productId}`} className="scroll-mt-4">
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  onClick={() => setOpenId(open ? null : p.productId)}
+                  className={cn(
+                    "flex w-full items-start gap-3 px-3 py-3 text-left transition-colors",
+                    open ? "bg-muted/60" : "hover:bg-muted/40",
+                    counted && !open && "bg-emerald-500/5",
+                  )}
+                >
+                  <span className="mt-0.5 rounded-md bg-foreground/90 px-1.5 py-0.5 font-mono text-xs font-semibold text-background tabular-nums">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  <span className="min-w-0 flex-1 leading-tight">
+                    <span className="block font-semibold break-words">{p.productName}</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      {[p.categoryName, ...p.reasons.map((r) => COUNT_REASON_LABELS[r])].join(" · ")}
+                    </span>
+                  </span>
+                  <span
                     className={cn(
-                      "flex min-h-11 cursor-pointer items-center gap-3 self-start rounded-lg border px-3 text-sm font-medium transition-colors",
-                      entry.none
-                        ? "border-primary bg-primary/10 text-primary"
-                        : "text-muted-foreground hover:bg-muted",
+                      "shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold whitespace-nowrap",
+                      counted
+                        ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-400/10 dark:text-emerald-200"
+                        : "bg-muted text-muted-foreground",
                     )}
                   >
-                    <input
-                      type="checkbox"
-                      className="size-5 accent-primary"
-                      checked={entry.none}
-                      onChange={(e) => update(p.productId, { none: e.target.checked })}
-                    />
-                    No hay ninguno en {locationName}
-                  </label>
-                  {!entry.none && (
-                    <LotLinesField
-                      lines={entry.lots}
-                      onChange={(lots) => update(p.productId, { lots, source: "manual" })}
-                    />
-                  )}
-                </>
-              ) : (
-                <div className="flex flex-wrap items-center gap-3">
-                  <Label htmlFor={`count-${p.productId}`} required>Contaste</Label>
-                  <QuantityStepper
-                    id={`count-${p.productId}`}
-                    value={entry.counted}
-                    onChange={(counted) => update(p.productId, { counted, source: "manual" })}
-                    className="w-44"
-                    required
+                    {counted
+                      ? p.tracksExpiry && entry.none
+                        ? "Ninguno"
+                        : `✓ ${countedUnits(p, entry)} ${countedUnits(p, entry) === 1 ? "und" : "unds"}`
+                      : "Pendiente"}
+                  </span>
+                  <ChevronDownIcon
+                    aria-hidden
+                    className={cn("mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")}
                   />
-                  <span className="text-sm text-muted-foreground">unidades</span>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        );
-      })}
+                </button>
+                {open && (
+                  <div className="flex flex-col gap-3 border-t bg-background px-3 py-3">
+                    {p.tracksExpiry ? (
+                      <>
+                        <label
+                          className={cn(
+                            "flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-3 text-sm font-medium transition-colors",
+                            entry.none
+                              ? "border-primary bg-primary/10 text-primary"
+                              : "text-muted-foreground hover:bg-muted",
+                          )}
+                        >
+                          <input
+                            type="checkbox"
+                            className="size-5 accent-primary"
+                            checked={entry.none}
+                            onChange={(e) => update(p.productId, { none: e.target.checked })}
+                          />
+                          No hay ninguno en {locationName}
+                        </label>
+                        {!entry.none && (
+                          <LotLinesField
+                            lines={entry.lots}
+                            onChange={(lots) => update(p.productId, { lots, source: "manual" })}
+                          />
+                        )}
+                      </>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-3">
+                        <Label htmlFor={`count-${p.productId}`}>Contaste</Label>
+                        <QuantityStepper
+                          id={`count-${p.productId}`}
+                          value={entry.counted}
+                          onChange={(value) => update(p.productId, { counted: value, source: "manual" })}
+                          className="w-44"
+                        />
+                        <span className="text-sm text-muted-foreground">unds · si no hay, pon 0</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
       )}
-      <div className="flex flex-wrap items-center justify-end gap-4 border-t pt-4">
-        <DraftControls
-          onClear={handleClear}
-          clearDisabled={isPending}
-          draftStatus={draft.status}
-          className="mr-auto"
-        />
+
+      {/* Always at hand: no scrolling to the end to save. */}
+      <div className="sticky bottom-(--tab-bar-h) z-10 -mx-4 flex items-center justify-between gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur">
+        <DraftControls onClear={handleClear} clearDisabled={isPending} draftStatus={draft.status} />
         <Button type="submit" size="lg" disabled={isPending}>
-          {isPending ? "Guardando..." : "Guardar conteo"}
+          {isPending ? "Guardando..." : total > 0 ? `Guardar CheckList (${done}/${total})` : "Guardar CheckList"}
         </Button>
       </div>
     </form>

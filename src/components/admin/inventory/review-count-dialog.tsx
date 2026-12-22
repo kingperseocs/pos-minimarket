@@ -16,6 +16,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { safeAction } from "@/lib/safe-action";
 
 export function ReviewCountDialog({
   id,
@@ -41,7 +42,7 @@ export function ReviewCountDialog({
   function decide(approve: boolean) {
     setError(null);
     startTransition(async () => {
-      const result = await reviewCount({ id, approve, note });
+      const result = await safeAction(() => reviewCount({ id, approve, note }));
       if (!result.ok) {
         setError(result.error);
         return;

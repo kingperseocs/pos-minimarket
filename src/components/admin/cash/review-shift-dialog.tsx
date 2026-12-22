@@ -19,6 +19,7 @@ import type { ShiftAmounts, ShiftTotals } from "@/domain/entities/cash-shift";
 import { shiftDifferences } from "@/domain/services/cash-shift";
 import { formatSoles } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { safeAction } from "@/lib/safe-action";
 
 export type ShiftReviewView = {
   id: number;
@@ -58,7 +59,7 @@ export function ReviewShiftDialog({ shift }: { shift: ShiftReviewView }) {
   function handleReview() {
     setError(null);
     startTransition(async () => {
-      const result = await reviewShift({ id: shift.id, note });
+      const result = await safeAction(() => reviewShift({ id: shift.id, note }));
       if (!result.ok) {
         setError(result.error);
         return;

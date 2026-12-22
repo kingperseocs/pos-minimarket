@@ -15,6 +15,10 @@ export const saleItemSchema = z.object({
   discountAmount: z.number().nonnegative().default(0),
   isGift: z.boolean().optional(),
   isCourtesy: z.boolean().optional(),
+  // Option the cashier picked for this product instead of the sale's
+  // percentage (its id only: the percent is the server's). Absent on sales
+  // queued before per-line percentages, or when the line uses the sale's.
+  promoDiscountId: idSchema.optional(),
   // Reader or by hand; absent on sales queued before the reader.
   captureSource: z.enum(CAPTURE_SOURCES).nullable().default(null),
 });
@@ -50,6 +54,22 @@ export const saleCreateSchema = z.object({
   // The till shift it was charged in. Optional: sales queued before shifts
   // existed keep syncing.
   shiftUuid: z.uuid().optional(),
+  // Electronic document the cashier chose. Optional: sales queued before
+  // invoicing existed become an anonymous boleta.
+  document: z
+    .object({
+      type: z.enum(["boleta", "factura", "proforma"]),
+      customer: z
+        .object({
+          docType: z.enum(["1", "6"]),
+          number: z.string().trim().max(15),
+          name: z.string().trim().max(200),
+          address: z.string().trim().max(300).nullable().optional(),
+        })
+        .nullable()
+        .optional(),
+    })
+    .optional(),
 });
 
 export type SaleItemInput = z.infer<typeof saleItemSchema>;

@@ -3,6 +3,8 @@
 import {
   CheckCircle2Icon,
   PackageCheckIcon,
+  PackageIcon,
+  PlusIcon,
   SearchIcon,
   XIcon,
 } from "lucide-react";
@@ -12,6 +14,7 @@ import { toast } from "sonner";
 import { receiveShipment } from "@/actions/inventory";
 import { InvoicePhotoField } from "@/components/admin/inventory/invoice-photo-field";
 import { ProductImagePlaceholder } from "@/components/pos/product-image-placeholder";
+import { QuantityText } from "@/components/quantity-text";
 import { QuantityStepper } from "@/components/scanner/quantity-stepper";
 import {
   AlertDialog,
@@ -36,6 +39,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { withSubcategories } from "@/domain/services/categories";
+import {
+  packComposition,
+  packCount,
+  unitsLabel,
+} from "@/domain/services/packaging-description";
 import { defaultPresentation, supplierCatalog } from "@/domain/services/reception";
 import { matchesQuery } from "@/lib/table-filters";
 import { cn } from "@/lib/utils";
@@ -45,6 +53,7 @@ import {
   type ReceptionCatalog,
   type ReceptionLine,
 } from "./reception-types";
+import { safeAction } from "@/lib/safe-action";
 
 const UNIT = "unit";
 // Products drawn per block in the catalog.
@@ -135,7 +144,7 @@ export function ReceptionSheet({
   function finish() {
     setError(null);
     startTransition(async () => {
-      const result = await receiveShipment({
+      const result = await safeAction(() => receiveShipment({
         supplierId: reception.supplierId,
         note: reception.note,
         invoicePhotoUrl: reception.invoicePhotoUrl,
@@ -146,13 +155,15 @@ export function ReceptionSheet({
           expiresAt: productOf(line)?.tracksExpiry ? line.expiresAt : null,
           captureSource: line.captureSource,
         })),
-      });
+      }));
       if (!result.ok) {
         setError(result.error);
+        // The footer button may be far from the error text: say it there too.
+        toast.error(result.error, { id: "save-failed" });
         return;
       }
       toast.success(`Recepción de ${supplier?.name ?? "proveedor"} registrada`, {
-        description: `${units} unidades entraron al Almacén. El administrador registrará la factura.`,
+        description: `${units} unidades entraron a Almacén-Home. El administrador registrará la factura.`,
       });
       onDone();
       router.refresh();
@@ -170,75 +181,86 @@ export function ReceptionSheet({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4 pb-24">
-      <InvoicePhotoField
-        value={reception.invoicePhotoUrl}
-        onChange={(url) => onChange((r) => ({ ...r, invoicePhotoUrl: url }))}
-        onUploadingChange={setUploadingPhoto}
-      />
+    // On a wide screen: the supplier's products on the left, and what arrived
+    // with "Terminar recepción" on the right, always in view. Stacked on a
+    // phone, as before.
+    <form
+      onSubmit={handleSubmit}
+      className="flex flex-col gap-4 pb-24 xl:grid xl:grid-cols-[minmax(0,1fr)_420px] xl:items-start xl:pb-0"
+    >
+      <div className="order-2 min-w-0 xl:order-1">
+        <CatalogPicker
+          products={supplierCatalog(
+            products,
+            withSubcategories(catalog.categories, supplier?.categoryIds ?? []),
+            supplierProductIds[reception.supplierId] ?? [],
+          )}
+          allProducts={products}
+          supplierName={supplier?.name ?? "el proveedor"}
+          addedIds={new Set(reception.lines.map((l) => l.productId))}
+          onAdd={addProduct}
+        />
+      </div>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="font-heading font-semibold">
-          Lo que llegó
-        </h2>
-        {reception.lines.length === 0 && (
-          <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
-            Escanea un paquete o elige los productos de la lista de abajo.
+      <div className="order-1 flex flex-col gap-4 xl:sticky xl:top-4 xl:order-2 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto">
+        <InvoicePhotoField
+          value={reception.invoicePhotoUrl}
+          onChange={(url) => onChange((r) => ({ ...r, invoicePhotoUrl: url }))}
+          onUploadingChange={setUploadingPhoto}
+        />
+
+        <section className="flex flex-col gap-3">
+          <h2 className="font-heading font-semibold">
+            Lo que llegó
+          </h2>
+          {reception.lines.length === 0 && (
+            <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
+              Escanea un paquete o elige los productos de la lista.
+            </p>
+          )}
+          {reception.lines.map((line) => (
+            <LineRow
+              key={line.key}
+              line={line}
+              catalog={catalog}
+              highlighted={line.key === scannedKey}
+              onChange={(patch) => updateLine(line.key, patch)}
+              onRemove={() =>
+                onChange((r) => ({ ...r, lines: r.lines.filter((l) => l.key !== line.key) }))
+              }
+            />
+          ))}
+        </section>
+
+        <PaperNote
+          id={`note-${reception.id}`}
+          placeholder="Ej. Una caja llegó golpeada, el chofer firmó la guía…"
+          value={reception.note}
+          onChange={(note) => onChange((r) => ({ ...r, note }))}
+        />
+
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
           </p>
         )}
-        {reception.lines.map((line) => (
-          <LineRow
-            key={line.key}
-            line={line}
-            catalog={catalog}
-            highlighted={line.key === scannedKey}
-            onChange={(patch) => updateLine(line.key, patch)}
-            onRemove={() =>
-              onChange((r) => ({ ...r, lines: r.lines.filter((l) => l.key !== line.key) }))
-            }
-          />
-        ))}
-      </section>
 
-      <CatalogPicker
-        products={supplierCatalog(
-          products,
-          withSubcategories(catalog.categories, supplier?.categoryIds ?? []),
-          supplierProductIds[reception.supplierId] ?? [],
-        )}
-        allProducts={products}
-        supplierName={supplier?.name ?? "el proveedor"}
-        onAdd={addProduct}
-      />
-
-      <PaperNote
-        id={`note-${reception.id}`}
-        placeholder="Ej. Una caja llegó golpeada, el chofer firmó la guía…"
-        value={reception.note}
-        onChange={(note) => onChange((r) => ({ ...r, note }))}
-      />
-
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] backdrop-blur md:sticky md:-mx-0 md:rounded-xl md:border">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3">
-          <div className="mr-auto text-sm leading-tight">
-            <div>
-              <strong className="tabular-nums">{packs}</strong> {packs === 1 ? "bulto" : "bultos"} ={" "}
-              <strong className="tabular-nums">{units}</strong> und
+        <div className="fixed inset-x-0 bottom-(--tab-bar-h) z-30 border-t bg-background/95 px-4 py-3 backdrop-blur md:sticky md:bottom-0 md:-mx-0 md:rounded-xl md:border">
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3">
+            <div className="mr-auto text-sm leading-tight">
+              <div>
+                <strong className="tabular-nums">{packs}</strong> {packs === 1 ? "bulto" : "bultos"} ={" "}
+                <strong className="tabular-nums">{units}</strong> und
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {notCounted.length > 0 ? `${notCounted.length} sin contar` : "Todo contado"}
+              </div>
             </div>
-            <div className="text-xs text-muted-foreground">
-              {notCounted.length > 0 ? `${notCounted.length} sin contar` : "Todo contado"}
-            </div>
+            <Button type="submit" size="lg" disabled={isPending || uploadingPhoto}>
+              <PackageCheckIcon data-icon="inline-start" />
+              {isPending ? "Guardando..." : "Terminar recepción"}
+            </Button>
           </div>
-          <Button type="submit" size="lg" disabled={isPending || uploadingPhoto}>
-            <PackageCheckIcon data-icon="inline-start" />
-            {isPending ? "Guardando..." : "Terminar recepción"}
-          </Button>
         </div>
       </div>
 
@@ -311,21 +333,15 @@ function LineRow({
             {pack?.supplierCode && <span className="font-mono"> · Cód. {pack.supplierCode}</span>}
           </div>
         </div>
-        {line.counted > 0 ? (
-          <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-            <CheckCircle2Icon className="size-4" />
-            Listo
-          </span>
-        ) : (
-          <span className="shrink-0 text-xs text-muted-foreground">Sin contar</span>
-        )}
         {onRemove && (
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             aria-label={`Quitar ${product?.name ?? "producto"}`}
+            title="Quitar de la recepción"
             onClick={onRemove}
+            className="size-9 shrink-0 rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200 hover:text-rose-800 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25"
           >
             <XIcon />
           </Button>
@@ -383,27 +399,61 @@ function LineRow({
           </div>
         )}
       </div>
+      <PackDescription counted={line.counted} pack={pack} packs={own} />
     </div>
   );
 }
 
+// "Llegaron 72 unidades: 2 Cajas · Cada Caja trae 18 Paquetes de 2
+// unidades", so whoever counts knows what each box holds.
+function PackDescription({
+  counted,
+  pack,
+  packs,
+}: {
+  counted: number;
+  pack: ReceptionCatalog["presentations"][number] | null;
+  packs: ReceptionCatalog["presentations"];
+}) {
+  const composition = packComposition(pack, packs);
+  if (counted === 0 && !composition) return null;
+  const sentence = [
+    counted > 0 &&
+      `Llegaron ${unitsLabel(counted * (pack?.unitsTotal ?? 1))}${pack ? `: ${packCount(counted, pack)}` : ""}${composition ? "." : ""}`,
+    composition && `${composition}${counted === 0 && pack ? ` (${pack.unitsTotal} und)` : ""}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <p className="flex items-start gap-2 rounded-lg bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
+      <PackageIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <span>
+        <QuantityText text={sentence} packNames={packs.map((p) => p.name)} />
+      </span>
+    </p>
+  );
+}
+
 // The supplier's products to add by hand (with "Ver todos" for anything
-// outside its usual catalog).
+// outside its usual catalog): one name per row, so a supplier with a
+// hundred products still fits; the search filters as you type.
 function CatalogPicker({
   products,
   allProducts,
   supplierName,
+  addedIds,
   onAdd,
 }: {
   products: ReceptionCatalog["products"];
   allProducts: ReceptionCatalog["products"];
   supplierName: string;
+  addedIds: Set<number>;
   onAdd: (productId: number) => void;
 }) {
   const [showAll, setShowAll] = useState(false);
   const [query, setQuery] = useState("");
   // Drawn in blocks: the list is already on the phone (works offline), but
-  // hundreds of cards at once would make it sluggish.
+  // hundreds of rows at once would make it sluggish.
   const [limit, setLimit] = useState(PAGE);
   const pool = showAll || products.length === 0 ? allProducts : products;
   const matching = pool.filter((p) => matchesQuery(query, p.name, p.barcode));
@@ -416,6 +466,9 @@ function CatalogPicker({
           {showAll || products.length === 0
             ? "Todos los productos"
             : `Productos de ${supplierName}`}
+          <span className="ml-2 font-normal text-muted-foreground tabular-nums">
+            {matching.length} {matching.length === 1 ? "producto" : "productos"}
+          </span>
         </h2>
         {products.length > 0 && (
           <Button
@@ -434,33 +487,61 @@ function CatalogPicker({
       <div className="relative">
         <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
+          type="search"
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
             setLimit(PAGE);
           }}
-          placeholder="Buscar producto o código"
-          className="pl-8"
+          placeholder="Buscar por nombre o código"
+          aria-label="Buscar producto por nombre o código"
+          className="pr-8 pl-8"
         />
-      </div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-        {visible.map((p) => (
+        {query && (
           <button
-            key={p.id}
             type="button"
-            onClick={() => onAdd(p.id)}
-            className="flex items-center gap-2 rounded-lg border bg-card p-2 text-left text-sm transition-colors hover:border-primary hover:bg-primary/5"
+            aria-label="Borrar búsqueda"
+            onClick={() => {
+              setQuery("");
+              setLimit(PAGE);
+            }}
+            className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
           >
-            <ProductImagePlaceholder
-              src={p.imageUrl}
-              alt=""
-              className="w-10 shrink-0 [&_svg]:size-4"
-            />
-            <span className="line-clamp-2 leading-tight">{p.name}</span>
+            <XIcon className="size-4" />
           </button>
-        ))}
+        )}
       </div>
-      {visible.length === 0 && (
+      {visible.length > 0 ? (
+        <ul className="max-h-96 divide-y overflow-y-auto rounded-lg border bg-card xl:max-h-[calc(100vh-16rem)]">
+          {visible.map((p) => {
+            const added = addedIds.has(p.id);
+            return (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  onClick={() => onAdd(p.id)}
+                  className="flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left text-sm transition-colors hover:bg-primary/5"
+                >
+                  <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                  {p.barcode && (
+                    <span className="hidden shrink-0 font-mono text-xs text-muted-foreground sm:inline">
+                      {p.barcode}
+                    </span>
+                  )}
+                  {added ? (
+                    <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                      <CheckCircle2Icon className="size-4" />
+                      Agregado
+                    </span>
+                  ) : (
+                    <PlusIcon className="size-4 shrink-0 text-primary" aria-hidden />
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
         <p className="text-sm text-muted-foreground">Ningún producto coincide.</p>
       )}
       {matching.length > visible.length && (

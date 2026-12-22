@@ -2,11 +2,21 @@
 // the presentation layer maps each key to an icon component.
 export const CATEGORY_ICONS = [
   "bebidas",
+  "aguas",
+  "jugos",
+  "energizantes",
   "licores",
+  "cocteles",
   "cervezas",
   "cafe",
   "snacks",
+  "frutos_secos",
+  "galletas",
+  "bizcochos",
+  "chocolates",
+  "caramelos",
   "dulces",
+  "cereales",
   "helados",
   "panaderia",
   "abarrotes",
@@ -35,11 +45,21 @@ export type CategoryIcon = (typeof CATEGORY_ICONS)[number];
 
 export const CATEGORY_ICON_LABELS: Record<CategoryIcon, string> = {
   bebidas: "Bebidas",
+  aguas: "Aguas",
+  jugos: "Jugos",
+  energizantes: "Energizantes",
   licores: "Licores",
+  cocteles: "Cócteles",
   cervezas: "Cervezas",
   cafe: "Café",
   snacks: "Snacks",
+  frutos_secos: "Frutos secos",
+  galletas: "Galletas",
+  bizcochos: "Bizcochos",
+  chocolates: "Chocolates",
+  caramelos: "Caramelos",
   dulces: "Dulces",
+  cereales: "Cereales",
   helados: "Helados",
   panaderia: "Panadería",
   abarrotes: "Abarrotes",
@@ -75,7 +95,16 @@ export interface Category {
   // they expire (a product may override tracksExpiry).
   tracksExpiry: boolean;
   expiryWarningDays: number;
+  // Default "por acabarse" threshold of its products.
+  minStock: number;
+  // Default "crítico" level of its products; null = half the minimum.
+  criticalStock: number | null;
+  // Default counter (mostrador) minimum of its products; null = 1.
+  counterMin: number | null;
   isActive: boolean;
+  // When the record was created / last edited (for the Excel reports).
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 export interface CategoryWithCounts extends Category {

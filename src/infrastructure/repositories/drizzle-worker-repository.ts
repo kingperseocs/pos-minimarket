@@ -7,8 +7,10 @@ import type {
 import type {
   CreateWorkerData,
   OfflineWorker,
+  UpdateWorkerData,
   WorkerRepository,
 } from "@/domain/repositories/worker-repository";
+import { badgePhotoUrl } from "@/domain/entities/worker";
 import { db } from "@/infrastructure/db/client";
 import { saleItems, sales, users, workers } from "@/infrastructure/db/schema";
 
@@ -25,6 +27,7 @@ function toWorker(row: WorkerRow): Worker {
     nameSource: row.nameSource,
     company: row.company,
     birthDate: row.birthDate,
+    badgePhotoKey: row.badgePhotoKey,
     status: row.status,
     pendingReason: row.status === "pending" ? row.pendingReason : null,
     pointsBalance: row.pointsBalance,
@@ -112,6 +115,7 @@ export class DrizzleWorkerRepository implements WorkerRepository {
         nameSource: data.nameSource,
         company: data.company,
         birthDate: data.birthDate,
+        badgePhotoKey: data.badgePhotoKey ?? null,
         // Active at once: no admin approval (they can suspend it if misused).
         status: "active",
         pendingReason: null,
@@ -140,6 +144,13 @@ export class DrizzleWorkerRepository implements WorkerRepository {
     await db
       .update(workers)
       .set({ fullName, nameSource, updatedAt: new Date() })
+      .where(eq(workers.id, id));
+  }
+
+  async update(id: number, data: UpdateWorkerData) {
+    await db
+      .update(workers)
+      .set({ ...data, updatedAt: new Date() })
       .where(eq(workers.id, id));
   }
 
@@ -207,6 +218,7 @@ export class DrizzleWorkerRepository implements WorkerRepository {
       fullName: worker.fullName,
       company: worker.company,
       birthDate: worker.birthDate,
+      badgePhotoUrl: badgePhotoUrl(worker.badgePhotoKey),
       status: worker.status,
       pointsBalance: worker.pointsBalance,
       usage: {

@@ -17,6 +17,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { pasteSummary } from "./paste-summary";
+import { safeAction } from "@/lib/safe-action";
 
 // Fills the calendar from the weekly template (e.g. the whole next month in
 // one click). Days already planned are kept unless "Reemplazar".
@@ -39,7 +40,7 @@ export function ApplyTemplateDialog({
   function apply() {
     setError(null);
     startTransition(async () => {
-      const result = await applyShiftTemplate({ from, to, overwrite });
+      const result = await safeAction(() => applyShiftTemplate({ from, to, overwrite }));
       if (!result.ok) return setError(result.error);
       toast.success(pasteSummary(result.data));
       setOpen(false);

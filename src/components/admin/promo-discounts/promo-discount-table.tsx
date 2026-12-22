@@ -1,6 +1,6 @@
 "use client";
 
-import { PencilIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
+import { SquarePenIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { setPromoDiscountActive } from "@/actions/promo-discounts";
@@ -18,6 +18,7 @@ import { DataTablePagination } from "../data-table-pagination";
 import { RowActions } from "../row-actions";
 import { StatusBadge } from "../status-badge";
 import { PromoDiscountForm } from "./promo-discount-form";
+import { safeAction } from "@/lib/safe-action";
 
 const COLUMNS = [
   ID_COLUMN,
@@ -39,7 +40,7 @@ export function PromoDiscountTable({ discounts }: { discounts: PromoDiscount[] }
 
   function toggle(discount: PromoDiscount) {
     startTransition(async () => {
-      const result = await setPromoDiscountActive(discount.id, !discount.isActive);
+      const result = await safeAction(() => setPromoDiscountActive(discount.id, !discount.isActive));
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -107,7 +108,7 @@ function PromoDiscountActions({
     <>
       <RowActions label={discount.name} disabled={disabled}>
         <DropdownMenuItem onClick={() => editDialog.open(null)}>
-          <PencilIcon />
+          <SquarePenIcon />
           Editar
         </DropdownMenuItem>
         <DropdownMenuSeparator />

@@ -1,11 +1,16 @@
 import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import type { AuditFlag } from "@/domain/entities/audit";
 import type { Sale, SaleRecord } from "@/domain/entities/sale";
+import { formatProformaNumber, type NewSaleDocument } from "@/domain/entities/sale-document";
+import { seriesFor } from "@/domain/services/e-invoice";
 import type { SaleRepository } from "@/domain/repositories/sale-repository";
 import { db } from "@/infrastructure/db/client";
 import {
+  auditEvents,
+  eInvoicingSettings,
   loyaltyLedger,
   products,
+  saleDocuments,
   saleItems,
   sales,
   workers,
@@ -60,6 +65,9 @@ function toSale(row: SaleRow): Sale {
       discountAmount: Number(item.discountAmount),
       isGift: item.isGift,
       captureSource: item.captureSource,
+      promoDiscountId: item.promoDiscountId,
+      promoDiscountPercent: item.promoDiscountPercent,
+      unitCost: item.unitCost === null ? null : Number(item.unitCost),
     })),
   };
 }
@@ -74,7 +82,7 @@ const withRelations = {
 
 export class DrizzleSaleRepository implements SaleRepository {
   // Amounts arrive already re-priced and audited by createSaleUseCase.
-  async insertWithItems(record: SaleRecord) {
+  async insertWithItems(record: SaleRecord, document?: NewSaleDocument) {
     const inserted = await db.transaction(async (tx) => {
       const [row] = await tx
         .insert(sales)
@@ -136,10 +144,84 @@ export class DrizzleSaleRepository implements SaleRepository {
           isGift: item.isGift ?? false,
           unitCost: catalog.get(item.productId)?.priceCost ?? null,
           captureSource: item.captureSource ?? null,
+          promoDiscountId: item.promoDiscountId ?? null,
+          promoDiscountPercent: item.promoDiscountPercent ?? 0,
         })),
       );
 
+      // A product charged with another percentage than the sale's: who
+      // changed it (the cashier), on which product, from what to what.
+      const changed = record.items.filter(
+        (item) =>
+          (item.discountAmount ?? 0) > 0 &&
+          item.promoDiscountId != null &&
+          item.promoDiscountId !== record.promoDiscountId,
+      );
+      if (changed.length > 0) {
+        await tx.insert(auditEvents).values(
+          changed.map((item) => ({
+            type: "worker_discount_line_changed",
+            actorId: record.cashierId,
+            workerId: record.workerId,
+            saleUuid: record.uuid,
+            payload: {
+              saleId,
+              productId: item.productId,
+              productName: item.productName,
+              fromPercent: record.promoDiscountPercent,
+              toPercent: item.promoDiscountPercent ?? 0,
+              discountAmount: item.discountAmount ?? 0,
+            },
+            occurredAt: new Date(record.clientCreatedAt),
+          })),
+        );
+      }
+
       await moveStockForSale(tx, record, saleId, catalog);
+
+      if (document) {
+        // The series in force when the sale reached the server.
+        const [settings] = await tx
+          .select({
+            boletaSeries: eInvoicingSettings.boletaSeries,
+            facturaSeries: eInvoicingSettings.facturaSeries,
+            proformaSeries: eInvoicingSettings.proformaSeries,
+          })
+          .from(eInvoicingSettings)
+          .where(eq(eInvoicingSettings.id, 1));
+        const series = seriesFor(
+          document.docType,
+          settings ?? { boletaSeries: "B001", facturaSeries: "F001", proformaSeries: "P001" },
+        );
+        // A proforma is numbered here, in the sale's transaction: the lock
+        // makes two tills syncing at once take consecutive numbers.
+        let proformaNumber: string | null = null;
+        if (document.docType === "proforma") {
+          await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"proforma:" + series}))`);
+          const [last] = await tx
+            .select({
+              max: sql<number>`coalesce(max(split_part(${saleDocuments.number}, '-', 2)::int), 0)`,
+            })
+            .from(saleDocuments)
+            .where(and(eq(saleDocuments.docType, "proforma"), eq(saleDocuments.series, series)));
+          proformaNumber = formatProformaNumber(series, Number(last?.max ?? 0) + 1);
+        }
+        await tx.insert(saleDocuments).values({
+          saleId,
+          saleUuid: record.uuid,
+          docType: document.docType,
+          series,
+          number: proformaNumber,
+          issuedAt: proformaNumber ? sql`now()` : null,
+          customerDocType: document.customerDocType,
+          customerDocNumber: document.customerDocNumber,
+          customerName: document.customerName,
+          customerAddress: document.customerAddress,
+          status: document.status,
+          reviewReasons: document.reviewReasons,
+          idempotencyKey: document.idempotencyKey,
+        });
+      }
 
       if (record.workerId) {
         // Redeemed points leave even if the balance goes negative: the

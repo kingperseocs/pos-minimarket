@@ -9,11 +9,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { PAYMENT_TYPE_LABELS, type PaymentType } from "@/domain/entities/sale";
+import type { SaleDocumentRequest } from "@/domain/entities/sale-document";
+import { documentRequestErrors } from "@/domain/services/e-invoice";
 import type { SalePricing } from "@/domain/services/sale-pricing";
 import { STORE_TIME_ZONE } from "@/domain/value-objects/store-time";
 import { BUSINESS } from "@/lib/business";
 import { formatSoles } from "@/lib/money";
 import type { CartItem } from "@/types";
+import { DocumentPicker } from "./document-picker";
 import { PAYMENT_TYPE_ICONS } from "./pos-icons";
 
 const dateTime = new Intl.DateTimeFormat("es-PE", {
@@ -54,6 +57,8 @@ export function CheckoutDialog({
   workerName,
   promoName,
   paymentType,
+  document,
+  onDocumentChange,
   onOpenChange,
   onConfirm,
 }: {
@@ -65,23 +70,35 @@ export function CheckoutDialog({
   // Name of the percentage discount applied, if any.
   promoName: string | null;
   paymentType: PaymentType;
+  // Electronic document to issue (boleta by default).
+  document: SaleDocumentRequest;
+  onDocumentChange: (document: SaleDocumentRequest) => void;
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
 }) {
   const Icon = PAYMENT_TYPE_ICONS[paymentType];
   const units = items.reduce((sum, item) => sum + item.quantity, 0);
+  const documentValid = documentRequestErrors(document, pricing.total).length === 0;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-4 bg-muted/60 sm:max-w-sm">
+      <DialogContent
+        className="gap-4 bg-muted/60 sm:max-w-sm"
+        // A plain dark veil (no blur), like the documents modal.
+        overlayClassName="bg-black/50 supports-backdrop-filter:backdrop-blur-none"
+      >
         <DialogTitle className="sr-only">Confirmar cobro</DialogTitle>
         <DialogDescription className="sr-only">
           Revisa el ticket antes de registrar la venta.
         </DialogDescription>
 
+        {/* Boleta or factura first: the customer's document is asked before
+            reviewing the ticket. */}
+        <DocumentPicker value={document} total={pricing.total} onChange={onDocumentChange} />
+
         {/* The ticket: white paper with a torn (zigzag) bottom edge. */}
         <div
-          className="max-h-[60vh] overflow-y-auto bg-white px-5 pt-5 pb-7 font-mono text-[13px] leading-snug text-neutral-900 shadow-md dark:bg-neutral-100"
+          className="max-h-[45vh] overflow-y-auto bg-white px-5 pt-5 pb-7 font-mono text-[13px] leading-snug text-neutral-900 shadow-md dark:bg-neutral-100"
           style={{
             maskImage:
               "linear-gradient(#000 0 0) top/100% calc(100% - 10px) no-repeat, conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom/16px 10px repeat-x",
@@ -128,7 +145,7 @@ export function CheckoutDialog({
                   )}
                   {line && line.giftAmount > 0 && (
                     <Row
-                      className="pl-4 text-[11px] text-orange-600"
+                      className="pl-4 text-[11px] text-blue-700"
                       label="Regalo de cumpleaños"
                       value={`−${formatSoles(line.giftAmount)}`}
                     />
@@ -139,7 +156,8 @@ export function CheckoutDialog({
           </ul>
 
           <Rule />
-          <Row label={`SUBTOTAL (${units} und)`} value={formatSoles(pricing.subtotal)} />
+          <Row label="CANT. DE PRODUCTOS" value={units} />
+          <Row label="SUBTOTAL" value={formatSoles(pricing.subtotal)} />
           {pricing.discountTotal > 0 && (
             <Row
               className="text-emerald-700"
@@ -153,7 +171,7 @@ export function CheckoutDialog({
           )}
           {pricing.giftTotal > 0 && (
             <Row
-              className="text-orange-600"
+              className="text-blue-700"
               label="REGALO CUMPLEAÑOS"
               value={`−${formatSoles(pricing.giftTotal)}`}
             />
@@ -166,7 +184,7 @@ export function CheckoutDialog({
           )}
           {pricing.redeemTotal > 0 && (
             <Row
-              className="text-orange-600"
+              className="text-blue-700"
               label={`CANJE ${pricing.pointsRedeemed} PTS`}
               value={`−${formatSoles(pricing.redeemTotal)}`}
             />
@@ -198,7 +216,9 @@ export function CheckoutDialog({
           <p className="text-center text-[11px] text-neutral-500">
             ¡Gracias por su compra!
             <br />
-            Comprobante interno · no reemplaza a la boleta electrónica
+            {document.type === "proforma"
+              ? "Vista previa · al confirmar se imprime la proforma (documento interno, no va a SUNAT)"
+              : `Vista previa · al confirmar se emite e imprime la ${document.type === "factura" ? "factura" : "boleta"} electrónica`}
           </p>
         </div>
 
@@ -210,7 +230,12 @@ export function CheckoutDialog({
           >
             Volver
           </Button>
-          <Button className="h-12 text-base font-semibold" autoFocus onClick={onConfirm}>
+          <Button
+            className="h-12 text-base font-semibold"
+            autoFocus
+            disabled={!documentValid}
+            onClick={onConfirm}
+          >
             Confirmar venta · {formatSoles(pricing.total)}
           </Button>
         </DialogFooter>

@@ -93,7 +93,7 @@ const discountPercent = z.preprocess(
     .max(MAX_RECEIPT_DISCOUNT_PERCENT, `El descuento máximo es ${MAX_RECEIPT_DISCOUNT_PERCENT}%`),
 );
 
-const NO_PRICES = "El almacén registra cantidades, no precios";
+const NO_PRICES = "Almacén-Home registra cantidades, no precios";
 
 // Step 1, by the Almacén: what arrived, counted. No money on purpose: the
 // one who counts doesn't type what the invoice charges (strict: a price sent
@@ -167,6 +167,12 @@ export const invoiceSchema = z.object({
 });
 
 export const transferSchema = z.object({
+  // Point of sale it goes to; old clients send none and mean the kiosk.
+  toLocationId: z.preprocess(blankToNull, idSchema.nullable()).optional(),
+  // The request being dispatched (older clients and drafts send one)…
+  requestId: z.preprocess(blankToNull, idSchema.nullable()).optional(),
+  // …or several, closed together by this one transfer.
+  requestIds: z.array(idSchema).max(30, "Máximo 30 pedidos por traslado").optional(),
   note: z.preprocess(blankToNull, z.string().trim().max(200).nullable()),
   lines: z
     .array(
@@ -179,6 +185,56 @@ export const transferSchema = z.object({
     )
     .min(1, "Agrega al menos un producto")
     .max(100, "Máximo 100 líneas por traslado"),
+});
+
+// The admin asks the Almacén for what a point of sale needs: so many units,
+// or so many of a pack ("2 Cajas"). The server works out the units.
+export const transferRequestSchema = z.object({
+  toLocationId: idSchema,
+  priority: z.enum(["high", "medium", "low"], "Elige la prioridad").default("medium"),
+  note: z.preprocess(blankToNull, z.string().trim().max(200).nullable()),
+  lines: z
+    .array(
+      z.object({
+        productId: idSchema,
+        // null = units.
+        presentationId: z.preprocess(blankToNull, idSchema.nullable()).default(null),
+        quantity: z.coerce
+          .number("Escribe cuántas pides")
+          .int("Escribe un número entero")
+          .min(1, "Pide al menos 1")
+          .max(100_000, "Es demasiado"),
+      }),
+    )
+    .min(1, "Agrega al menos un producto")
+    .max(100, "Máximo 100 productos por pedido"),
+});
+
+// The admin's decision on units of a transfer that didn't arrive.
+export const resolveTransferShortageSchema = z.object({
+  itemId: idSchema,
+  status: z.enum(["written_off", "found_store", "returned_warehouse"], "Elige qué pasó"),
+  note: z.preprocess(blankToNull, z.string().trim().max(200).nullable()),
+});
+
+// The cashier's count of a transfer that arrived at the kiosk.
+export const receiveTransferSchema = z.object({
+  transferId: idSchema,
+  note: z.preprocess(blankToNull, z.string().trim().max(200).nullable()),
+  lines: z
+    .array(
+      z.object({
+        itemId: idSchema,
+        receivedUnits: z.coerce
+          .number("Escribe cuántas llegaron")
+          .int("Escribe un número entero")
+          .min(0, "No puede ser negativo")
+          .max(1_000_000),
+        reason: z.preprocess(blankToNull, z.enum(["lost", "damaged", "other"]).nullable()),
+      }),
+    )
+    .min(1, "El traslado no tiene productos")
+    .max(100),
 });
 
 export const resolveDiscrepancySchema = z.object({

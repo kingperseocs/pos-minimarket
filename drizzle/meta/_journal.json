@@ -260,6 +260,125 @@
       "when": 1795013403471,
       "tag": "0036_work_shifts",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1795377865400,
+      "tag": "0037_e_invoicing",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796427749317,
+      "tag": "0038_supplier_orders_banks",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796611844133,
+      "tag": "0039_proforma",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796616126907,
+      "tag": "0040_worker_badge_photo",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796677971047,
+      "tag": "0041_audit_ip",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796681971519,
+      "tag": "0042_locations",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796837763965,
+      "tag": "0043_min_stock",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796864109296,
+      "tag": "0044_notifications_sent",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796866245948,
+      "tag": "0045_sale_item_promo",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797079031727,
+      "tag": "0046_critical_stock",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797082435159,
+      "tag": "0047_transfer_receipts",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797083898791,
+      "tag": "0048_transfer_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797180158999,
+      "tag": "0049_telegram_topics",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797183145236,
+      "tag": "0050_transfer_request_priority",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797301457061,
+      "tag": "0051_transfer_request_presentation",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797432609553,
+      "tag": "0052_counter_stock",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797433929037,
+      "tag": "0053_multi_request_transfer",
+      "breakpoints": true
     }
   ]
 }

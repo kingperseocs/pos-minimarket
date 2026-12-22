@@ -16,7 +16,7 @@ export function TableSkeleton({ rows = ROWS }: { rows?: number }) {
         <Skeleton className="h-9 w-24" />
         <Skeleton className="h-9 w-24" />
       </div>
-      <div className="overflow-hidden rounded-xl border">
+      <div className="overflow-hidden rounded-lg border">
         <div className="flex items-center gap-4 border-b bg-muted/40 px-4 py-3">
           <Skeleton className="h-3 w-8" />
           {Array.from({ length: COLUMNS }, (_, i) => (

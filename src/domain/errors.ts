@@ -1,3 +1,5 @@
+import { formatDuration } from "./services/duration";
+
 export class UnauthorizedError extends Error {
   constructor(message = "Unauthorized") {
     super(message);
@@ -68,7 +70,7 @@ export class InvalidWorkerCredentialsError extends Error {
 export class TooManyAttemptsError extends Error {
   constructor(
     public readonly minutes: number,
-    message = `Demasiados intentos. Espera ${minutes} minutos.`,
+    message = `Demasiados intentos. Espera ${formatDuration(minutes)}.`,
   ) {
     super(message);
     this.name = "TooManyAttemptsError";
@@ -114,5 +116,28 @@ export class ClockInNotAllowedError extends ValidationError {
   ) {
     super(message);
     this.name = "ClockInNotAllowedError";
+  }
+}
+
+// The billing engine ("motor") could not be reached or did not answer in
+// time (network, timeout, 5xx). The document stays queued and is retried.
+export class MotorUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MotorUnavailableError";
+  }
+}
+
+// The motor answered and refused the request (4xx). Retrying the same
+// request will not help: someone has to fix the data or the configuration.
+export class MotorRejectedError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly details: { field?: string; message: string }[] = [],
+  ) {
+    super(message);
+    this.name = "MotorRejectedError";
   }
 }

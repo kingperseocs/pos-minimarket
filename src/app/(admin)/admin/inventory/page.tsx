@@ -1,8 +1,14 @@
+import { displayLocationName } from "@/domain/services/location-display";
 import {
   ArrowRightLeftIcon,
+  ClipboardCheckIcon,
+  ClipboardListIcon,
+  GaugeIcon,
   PackageOpenIcon,
   PackagePlusIcon,
+  ScaleIcon,
   TriangleAlertIcon,
+  TruckIcon,
   WarehouseIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -21,19 +27,33 @@ import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { PageSkeleton } from "@/components/layout/page-skeleton";
 import {
+  counterRepository,
   dailyCountRepository,
   inventoryRepository,
   receivingRepository,
 } from "@/infrastructure/repositories";
 
-async function InventoryContent() {
-  const [{ locations, stock }, expiring, gaps, counts, uninvoiced] = await Promise.all([
+
+const SECTIONS = [
+  { href: "/admin/inventory/ingresos", label: "Ingresos", icon: TruckIcon },
+  { href: "/admin/inventory/traslados", label: "Traslados", icon: ArrowRightLeftIcon },
+  { href: "/admin/inventory/diferencias", label: "Diferencias", icon: ScaleIcon },
+  { href: "/admin/inventory/conteos", label: "CheckList", icon: ClipboardCheckIcon },
+  { href: "/admin/inventory/niveles", label: "Niveles de stock", icon: GaugeIcon },
+] as const;
+
+async function InventoryContent({ lowOnly }: { lowOnly: boolean }) {
+  const [{ locations, stock }, expiring, gaps, counts, uninvoiced, inTransit, counterStock] = await Promise.all([
     getInventoryUseCase(inventoryRepository),
     getExpiringLotsUseCase(inventoryRepository),
     listDiscrepanciesUseCase(receivingRepository),
     listCountItemsUseCase(dailyCountRepository),
     receivingRepository.countPendingInvoices(),
+    receivingRepository.inTransitUnits(),
+    counterRepository.listStock().catch(() => []),
   ]);
+  // Of Corpac-Hco's units, those on the counter (mostrador).
+  const counterOf = new Map(counterStock.map((c) => [c.productId, c.counter]));
   const openGaps = gaps.filter((g) => g.status === "open").length;
   const pendingCounts = counts.filter((c) => c.status === "pending").length;
 
@@ -48,23 +68,8 @@ async function InventoryContent() {
         title="Inventario"
         description={
           <>
-            La mercadería entra al Almacén, pasa a la Tienda y desde ahí se
-            vende.{" "}
-            <Link href="/admin/inventory/ingresos" className="underline">
-              Ingresos
-            </Link>{" "}
-            ·{" "}
-            <Link href="/admin/inventory/traslados" className="underline">
-              Traslados
-            </Link>{" "}
-            ·{" "}
-            <Link href="/admin/inventory/diferencias" className="underline">
-              Diferencias
-            </Link>{" "}
-            ·{" "}
-            <Link href="/admin/inventory/conteos" className="underline">
-              Conteos
-            </Link>
+            La mercadería entra a Almacén-Home, pasa a Corpac-Hco y desde ahí se
+            vende.
           </>
         }
         action={
@@ -79,14 +84,24 @@ async function InventoryContent() {
             <Button
               variant="outline"
               nativeButton={false}
-              render={<Link href="/admin/inventory/traslados/nuevo" />}
+              render={<Link href="/admin/inventory/traslados/pedido" />}
             >
-              <ArrowRightLeftIcon data-icon="inline-start" />
-              Trasladar a Tienda
+              <ClipboardListIcon data-icon="inline-start" />
+              Pedir a Almacén-Home
             </Button>
           </div>
         }
       />
+
+      {/* The inventory's sections, as buttons (they wrap on a phone). */}
+      <nav aria-label="Secciones de inventario" className="flex flex-wrap gap-2">
+        {SECTIONS.map(({ href, label, icon: Icon }) => (
+          <Button key={href} variant="outline" size="sm" nativeButton={false} render={<Link href={href} />}>
+            <Icon data-icon="inline-start" />
+            {label}
+          </Button>
+        ))}
+      </nav>
 
       {pendingCounts > 0 && (
         <Alert>
@@ -110,8 +125,8 @@ async function InventoryContent() {
           <TriangleAlertIcon />
           <AlertTitle>
             {uninvoiced === 1
-              ? "1 recepción del Almacén espera su factura"
-              : `${uninvoiced} recepciones del Almacén esperan su factura`}
+              ? "1 recepción de Almacén-Home espera su factura"
+              : `${uninvoiced} recepciones de Almacén-Home esperan su factura`}
           </AlertTitle>
           <AlertDescription>
             La mercadería ya está en stock, pero falta registrar cuánto se pagó.{" "}
@@ -158,7 +173,7 @@ async function InventoryContent() {
         <EmptyState
           icon={PackageOpenIcon}
           title="Aún no hay productos"
-          description="Registra tus productos y luego ingresa su mercadería al Almacén."
+          description="Registra tus productos y luego ingresa su mercadería a Almacén-Home."
           action={
             <Button
               nativeButton={false}
@@ -174,7 +189,7 @@ async function InventoryContent() {
             <EmptyState
               icon={WarehouseIcon}
               title="Todavía no hay mercadería registrada"
-              description="Registra el primer pedido que llegó con Ingresar mercadería. Después trasládalo a la Tienda para venderlo."
+              description="Registra el primer pedido que llegó con Ingresar mercadería. Después trasládalo a Corpac-Hco para venderlo."
               className="py-8"
             />
           )}
@@ -183,8 +198,13 @@ async function InventoryContent() {
             todayKey={expiring.todayKey}
           />
           <InventoryTable
-            rows={stock}
-            locations={locations.map((l) => ({ id: l.id, name: l.name }))}
+            rows={stock.map((s) => ({
+              ...s,
+              inTransit: inTransit.get(s.productId) ?? 0,
+              counter: counterOf.get(s.productId) ?? 0,
+            }))}
+            locations={locations.map((l) => ({ id: l.id, name: displayLocationName(l.name), kind: l.kind }))}
+            initialLowOnly={lowOnly}
           />
         </>
       )}
@@ -192,10 +212,11 @@ async function InventoryContent() {
   );
 }
 
-export default function AdminInventoryPage() {
+export default async function AdminInventoryPage({ searchParams }: PageProps<"/admin/inventory">) {
+  const { estado } = await searchParams;
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <InventoryContent />
+      <InventoryContent lowOnly={estado === "por-acabarse"} />
     </Suspense>
   );
 }

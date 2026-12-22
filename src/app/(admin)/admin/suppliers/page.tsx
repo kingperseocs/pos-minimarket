@@ -3,12 +3,14 @@ import { Suspense } from "react";
 import { listActiveCategoriesUseCase } from "@/application/use-cases/categories/list-categories";
 import { listSuppliersUseCase } from "@/application/use-cases/suppliers/save-supplier";
 import { PageHeader } from "@/components/admin/page-header";
+import { StockFlowGuide } from "@/components/admin/inventory/stock-flow-guide";
 import { SupplierForm } from "@/components/admin/suppliers/supplier-form";
 import { SupplierTable } from "@/components/admin/suppliers/supplier-table";
 import { Button } from "@/components/ui/button";
 import { PageSkeleton } from "@/components/layout/page-skeleton";
 import {
   ClearFilters,
+  ExportButton,
   FilterBar,
   SearchFilter,
   SelectFilter,
@@ -18,18 +20,15 @@ import {
   categoryRepository,
   supplierRepository,
 } from "@/infrastructure/repositories";
-import { groupCategories, withSubcategories } from "@/domain/services/categories";
+import { groupCategories } from "@/domain/services/categories";
 import {
-  matchesQuery,
-  matchesStatus,
-  paramText,
-  parseId,
-  parseStatus,
-} from "@/lib/table-filters";
+  filterSuppliers,
+  isFiltering,
+  parseSupplierFilters,
+  type SupplierFilters,
+} from "@/lib/supplier-filters";
 
-type Filters = { q: string; categoryId: number | null; status: ReturnType<typeof parseStatus> };
-
-async function SuppliersContent({ filters }: { filters: Filters }) {
+async function SuppliersContent({ filters }: { filters: SupplierFilters }) {
   const [suppliers, categories] = await Promise.all([
     listSuppliersUseCase(supplierRepository),
     listActiveCategoriesUseCase(categoryRepository),
@@ -40,18 +39,8 @@ async function SuppliersContent({ filters }: { filters: Filters }) {
     icon: c.icon,
     parentId: c.parentId,
   }));
-  const filtering = filters.q !== "" || filters.categoryId !== null || filters.status !== null;
-  const visible = suppliers.filter(
-    (s) =>
-      matchesQuery(filters.q, s.ruc, s.businessName, s.tradeName) &&
-      // A supplier of the main category also delivers its subcategories.
-      (filters.categoryId === null ||
-        withSubcategories(
-          options,
-          s.categories.map((c) => c.id),
-        ).includes(filters.categoryId)) &&
-      matchesStatus(filters.status, s.isActive),
-  );
+  const filtering = isFiltering(filters);
+  const visible = filterSuppliers(suppliers, options, filters);
 
   return (
     <div className="flex flex-col gap-6">
@@ -59,15 +48,18 @@ async function SuppliersContent({ filters }: { filters: Filters }) {
         title="Proveedores"
         description="Empresas a las que compras y las categorías que te traen."
         action={
-          <SupplierForm
-            categories={options}
-            trigger={
-              <Button>
-                <PlusIcon data-icon="inline-start" />
-                Nuevo proveedor
-              </Button>
-            }
-          />
+          <div className="flex items-center gap-2">
+            <StockFlowGuide />
+            <SupplierForm
+              categories={options}
+              trigger={
+                <Button>
+                  <PlusIcon data-icon="inline-start" />
+                  Nuevo proveedor
+                </Button>
+              }
+            />
+          </div>
         }
       />
       {suppliers.length > 0 && (
@@ -85,7 +77,9 @@ async function SuppliersContent({ filters }: { filters: Filters }) {
             }))}
           />
           <StatusFilter />
+          <SearchFilter param="vendedor" placeholder="Vendedor o celular" />
           <ClearFilters href="/admin/suppliers" active={filtering} />
+          <ExportButton href="/api/admin/suppliers/export" disabled={visible.length === 0} />
         </FilterBar>
       )}
       <SupplierTable
@@ -101,12 +95,7 @@ async function SuppliersContent({ filters }: { filters: Filters }) {
 export default async function AdminSuppliersPage({
   searchParams,
 }: PageProps<"/admin/suppliers">) {
-  const params = await searchParams;
-  const filters: Filters = {
-    q: paramText(params.q),
-    categoryId: parseId(params.categoria),
-    status: parseStatus(params.estado),
-  };
+  const filters = parseSupplierFilters(await searchParams);
   return (
     <Suspense fallback={<PageSkeleton />}>
       <SuppliersContent filters={filters} />

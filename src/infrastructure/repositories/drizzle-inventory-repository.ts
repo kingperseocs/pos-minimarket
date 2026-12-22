@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, gt, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lte, notInArray, sql } from "drizzle-orm";
 import type {
   ExpiringLot,
   LocationKind,
@@ -26,6 +26,7 @@ import {
   stockTransfers,
   users,
 } from "@/infrastructure/db/schema";
+import { effectiveCriticalStock, effectiveMinStock } from "@/domain/services/stock-alert";
 import { recordMovement } from "./stock-ledger";
 
 // The product's own setting, or else its category's (see tracksExpiry()).
@@ -41,6 +42,11 @@ function selectStock() {
       trackStock: products.trackStock,
       tracksExpiry: effectiveTracksExpiry,
       expiryWarningDays: categories.expiryWarningDays,
+      categoryId: products.categoryId,
+      minStockOverride: products.minStock,
+      criticalStockOverride: products.criticalStock,
+      categoryMinStock: categories.minStock,
+      categoryCriticalStock: categories.criticalStock,
       locationId: stockLevels.locationId,
       quantity: stockLevels.quantity,
     })
@@ -77,6 +83,7 @@ async function groupStock(rows: StockRow[]): Promise<ProductStock[]> {
   for (const row of rows) {
     let stock = byProduct.get(row.productId);
     if (!stock) {
+      const minStock = effectiveMinStock(row.minStockOverride, row.categoryMinStock);
       stock = {
         productId: row.productId,
         productName: row.productName,
@@ -87,6 +94,13 @@ async function groupStock(rows: StockRow[]): Promise<ProductStock[]> {
         total: 0,
         tracksExpiry: row.tracksExpiry,
         expiryWarningDays: row.expiryWarningDays,
+        categoryId: row.categoryId,
+        minStock,
+        criticalStock: effectiveCriticalStock(row.criticalStockOverride, row.categoryCriticalStock, minStock),
+        minStockOverride: row.minStockOverride,
+        criticalStockOverride: row.criticalStockOverride,
+        categoryMinStock: row.categoryMinStock,
+        categoryCriticalStock: row.categoryCriticalStock,
         lots: [],
       };
       byProduct.set(row.productId, stock);
@@ -210,6 +224,8 @@ export class DrizzleInventoryRepository implements InventoryRepository {
         )
         .for("update");
 
+      // Sales move stock even before any was loaded: they don't make the
+      // first count an adjustment, it is still the opening stock.
       const [previous] = await tx
         .select({ id: stockMovements.id })
         .from(stockMovements)
@@ -217,6 +233,7 @@ export class DrizzleInventoryRepository implements InventoryRepository {
           and(
             eq(stockMovements.productId, data.productId),
             eq(stockMovements.locationId, data.locationId),
+            notInArray(stockMovements.type, ["sale", "sale_void"]),
           ),
         )
         .limit(1);

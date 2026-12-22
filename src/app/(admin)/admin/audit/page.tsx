@@ -1,8 +1,12 @@
 import { AlertTriangleIcon, InfoIcon } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
-import { getAuditReportUseCase } from "@/application/use-cases/audit/get-audit-report";
+import {
+  getAuditLogPageUseCase,
+  getAuditReportUseCase,
+} from "@/application/use-cases/audit/get-audit-report";
 import { listShiftsUseCase } from "@/application/use-cases/cash/cash-shifts";
+import { AuditLog } from "@/components/admin/audit/audit-log";
 import { AuditRangeFilter } from "@/components/admin/audit/audit-range-filter";
 import { DataTable, ID_COLUMN, IdCell, ORDER_COLUMN, OrderCell } from "@/components/admin/data-table";
 import { PageHeader } from "@/components/admin/page-header";
@@ -17,17 +21,11 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableCell, TableRow } from "@/components/ui/table";
 import {
-  AUDIT_EVENT_LABELS,
   AUDIT_FLAG_HELP,
   AUDIT_FLAG_LABELS,
-  type AuditEventType,
   type CashierAuditSummary,
   INFO_AUDIT_FLAGS,
 } from "@/domain/entities/audit";
-import {
-  SUPPLIER_PAYMENT_METHOD_LABELS,
-  type SupplierPaymentMethod,
-} from "@/domain/entities/receiving";
 import { round2 } from "@/domain/value-objects/money";
 import { STORE_TIME_ZONE, storeDateKey, storeDayRange } from "@/domain/value-objects/store-time";
 import {
@@ -35,7 +33,12 @@ import {
   cashShiftRepository,
 } from "@/infrastructure/repositories";
 import { shiftDifferences } from "@/domain/services/cash-shift";
-import { parseDateRange } from "@/lib/date-range";
+import {
+  type AuditLogFilters,
+  auditLogQuery,
+  hasAuditLogFilters,
+  parseAuditLogFilters,
+} from "@/lib/audit-log-filters";
 import { formatSoles } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
@@ -45,42 +48,6 @@ const dateTimeFormat = new Intl.DateTimeFormat("es-PE", {
   timeStyle: "short",
   timeZone: STORE_TIME_ZONE,
 });
-
-// Events worth showing in the log (approvals etc. are shown too, they are
-// part of the trail).
-const EVENT_TONES: Partial<Record<AuditEventType, string>> = {
-  worker_pin_failed: "text-destructive",
-  worker_pin_reset_requested: "text-amber-700 dark:text-amber-400",
-  worker_statement_failed: "text-amber-700 dark:text-amber-400",
-  worker_birth_date_updated: "text-amber-700 dark:text-amber-400",
-  worker_rejected: "text-muted-foreground",
-  worker_suspended: "text-destructive",
-  sold_without_stock: "text-amber-700 dark:text-amber-400",
-  sold_expired: "text-destructive",
-  stock_adjusted: "text-amber-700 dark:text-amber-400",
-  attendance_added: "text-amber-700 dark:text-amber-400",
-  attendance_correction_requested: "text-amber-700 dark:text-amber-400",
-  attendance_correction_rejected: "text-muted-foreground",
-  work_schedule_changed: "text-amber-700 dark:text-amber-400",
-  work_shift_updated: "text-amber-700 dark:text-amber-400",
-  work_shift_deleted: "text-amber-700 dark:text-amber-400",
-  shift_opened_off_schedule: "text-amber-700 dark:text-amber-400",
-  clock_out_with_open_till: "text-destructive",
-  attendance_clock_in_blocked: "text-destructive",
-  attendance_clock_in_outside_window: "text-destructive",
-  receipt_unpaid: "text-amber-700 dark:text-amber-400",
-};
-
-// A received line whose invoice charged more (or less) than what arrived.
-function hasInvoiceGaps(payload: Record<string, unknown>) {
-  return Array.isArray(payload.gaps) && payload.gaps.length > 0;
-}
-
-const EVENT_CHANNELS: Record<string, string> = {
-  online: "en caja",
-  offline: "en caja, sin internet",
-  "mis-puntos": "en «Mis puntos»",
-};
 
 // A cashier "needs review" when their discount rate is well above the
 // team's, when they give many birthday gifts, or when there are anomalies.
@@ -100,11 +67,18 @@ function percent(part: number, total: number) {
   return total > 0 ? Math.round((part / total) * 100) : 0;
 }
 
-async function AuditReport({ from, to }: { from: string; to: string }) {
+async function AuditReport({ filters }: { filters: AuditLogFilters }) {
+  const { from, to } = filters;
   const range = { from: storeDayRange(from).from, to: storeDayRange(to).to };
-  const [{ cashiers, flagged, events }, shifts] = await Promise.all([
+  const [{ cashiers, flagged }, shifts, log] = await Promise.all([
     getAuditReportUseCase(auditRepository, range.from, range.to),
     listShiftsUseCase(cashShiftRepository, range.from, range.to),
+    getAuditLogPageUseCase(auditRepository, {
+      ...range,
+      ...auditLogQuery(filters),
+      page: filters.page,
+      pageSize: filters.pageSize,
+    }),
   ]);
   // Cash missing at closing, per cashier (only what was short).
   const missingCash = new Map<number, number>();
@@ -299,76 +273,17 @@ async function AuditReport({ from, to }: { from: string; to: string }) {
       <section className="flex flex-col gap-3">
         <SectionTitle
           title="Registro de actividad"
-          description="Registros, aprobaciones, cambios del descuento y accesos fallidos a «Mis puntos». No se puede borrar."
+          description="Inicios de sesión, registros, aprobaciones, cambios del descuento, asistencia e inventario. No se puede borrar. Pulsa el N° para ver el detalle y los cambios."
         />
-        <DataTable
-          columns={[
-            ID_COLUMN,
-            { label: "Fecha" },
-            { label: "Qué pasó" },
-            { label: "Trabajador" },
-            { label: "Hecho por" },
-          ]}
-          isEmpty={events.length === 0}
-          emptyMessage="Sin actividad en este periodo."
-        >
-          {events.map((event) => {
-            const channel = EVENT_CHANNELS[String(event.payload.channel ?? "")];
-            return (
-              <TableRow key={event.id}>
-                <IdCell id={event.id} />
-                <TableCell className="text-muted-foreground tabular-nums">
-                  {dateTimeFormat.format(event.occurredAt)}
-                </TableCell>
-                <TableCell className={cn("font-medium", EVENT_TONES[event.type])}>
-                  {AUDIT_EVENT_LABELS[event.type] ?? event.type}
-                  {channel && (
-                    <span className="ml-1 text-xs font-normal text-muted-foreground">
-                      ({channel})
-                    </span>
-                  )}
-                  {event.type === "promo_discount_changed" && (
-                    <div className="text-xs font-normal text-muted-foreground">
-                      {promoChangeDetail(event.payload)}
-                    </div>
-                  )}
-                  {(event.type === "receipt_paid" || event.type === "receipt_unpaid") && (
-                    <div className="text-xs font-normal text-muted-foreground">
-                      {receiptPaymentDetail(event.payload)}
-                    </div>
-                  )}
-                  {event.type === "goods_received" && (
-                    <div className="text-xs font-normal text-muted-foreground">
-                      {goodsReceivedDetail(event.payload)}
-                    </div>
-                  )}
-                  {event.type === "receipt_invoiced" && (
-                    <div
-                      className={
-                        hasInvoiceGaps(event.payload)
-                          ? "text-xs font-normal text-amber-700 dark:text-amber-400"
-                          : "text-xs font-normal text-muted-foreground"
-                      }
-                    >
-                      {receiptInvoicedDetail(event.payload)}
-                    </div>
-                  )}
-                </TableCell>
-                <TableCell className="text-sm">
-                  {event.workerName ? (
-                    <>
-                      <div>{event.workerName}</div>
-                      <div className="text-xs text-muted-foreground">DNI {event.workerDni}</div>
-                    </>
-                  ) : (
-                    "—"
-                  )}
-                </TableCell>
-                <TableCell>{event.actorName ?? "El propio trabajador"}</TableCell>
-              </TableRow>
-            );
-          })}
-        </DataTable>
+        <AuditLog
+          events={log.rows}
+          total={log.total}
+          page={log.page}
+          pageSize={filters.pageSize}
+          module={filters.module}
+          hasFilters={hasAuditLogFilters(filters)}
+          clearHref={`/admin/audit?from=${from}&to=${to}`}
+        />
       </section>
     </>
   );
@@ -411,7 +326,8 @@ export default async function AdminAuditPage({
   searchParams,
 }: PageProps<"/admin/audit">) {
   const today = storeDateKey(new Date());
-  const { from, to } = parseDateRange(await searchParams, today);
+  const filters = parseAuditLogFilters(await searchParams, today);
+  const { from, to } = filters;
 
   return (
     <div className="flex flex-col gap-6">
@@ -443,72 +359,8 @@ export default async function AdminAuditPage({
           </>
         }
       >
-        <AuditReport from={from} to={to} />
+        <AuditReport filters={filters} />
       </Suspense>
     </div>
   );
-}
-
-const PROMO_ACTIONS: Record<string, string> = {
-  created: "creado",
-  renamed: "renombrado",
-  activated: "activado",
-  deactivated: "desactivado",
-};
-
-// "Promo fin de mes · 30% — creado" (renames show the old name too).
-// "Ingreso #12 · F001-123 · S/ 211.60 · Yape/Plin".
-function receiptPaymentDetail(payload: Record<string, unknown>) {
-  const method = SUPPLIER_PAYMENT_METHOD_LABELS[
-    String(payload.method ?? payload.previousMethod ?? "") as SupplierPaymentMethod
-  ];
-  return [
-    `Ingreso #${String(payload.receiptId)}`,
-    payload.docNumber ? String(payload.docNumber) : null,
-    typeof payload.total === "number" ? formatSoles(payload.total) : null,
-    method,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
-// "Ingreso #7 · 2 productos · 72 und · 1 escaneado · con foto".
-function goodsReceivedDetail(payload: Record<string, unknown>) {
-  const lines = Number(payload.lines ?? 0);
-  const scanned = Number(payload.scanned ?? 0);
-  return [
-    `Ingreso #${String(payload.receiptId)}`,
-    `${lines} ${lines === 1 ? "producto" : "productos"}`,
-    `${String(payload.units ?? 0)} und`,
-    payload.withInvoice
-      ? "con factura"
-      : scanned > 0
-        ? `${scanned} escaneado${scanned === 1 ? "" : "s"}`
-        : "sin escanear",
-    payload.invoicePhoto ? "con foto" : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
-// "Ingreso #7 · F016-5981 · S/ 567.00 · 1 diferencia".
-function receiptInvoicedDetail(payload: Record<string, unknown>) {
-  const gaps = Array.isArray(payload.gaps) ? payload.gaps.length : 0;
-  return [
-    `Ingreso #${String(payload.receiptId)}`,
-    payload.docNumber ? String(payload.docNumber) : null,
-    typeof payload.total === "number" ? formatSoles(payload.total) : null,
-    gaps > 0 ? `${gaps} ${gaps === 1 ? "diferencia" : "diferencias"} con lo que llegó` : "coincide",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
-function promoChangeDetail(payload: Record<string, unknown>) {
-  const action = PROMO_ACTIONS[String(payload.action ?? "")] ?? "modificado";
-  const percent = payload.percent !== undefined ? ` · ${String(payload.percent)}%` : "";
-  if (payload.action === "renamed") {
-    return `${String(payload.from)} → ${String(payload.to)}${percent} — ${action}`;
-  }
-  return `${String(payload.name ?? "")}${percent} — ${action}`;
 }

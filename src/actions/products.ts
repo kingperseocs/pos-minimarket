@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { createProductUseCase } from "@/application/use-cases/products/create-product";
+import { quickCreateProductUseCase } from "@/application/use-cases/products/quick-create-product";
+import { listActiveCategoriesUseCase } from "@/application/use-cases/categories/list-categories";
 import {
   createPresentationUseCase,
   setPresentationActiveUseCase,
@@ -9,6 +11,7 @@ import {
 } from "@/application/use-cases/products/save-presentation";
 import { setProductActiveUseCase } from "@/application/use-cases/products/set-product-active";
 import { updateProductUseCase } from "@/application/use-cases/products/update-product";
+import { updateStockLevelsUseCase } from "@/application/use-cases/inventory/update-stock-levels";
 import { idSchema } from "@/application/validation/id";
 import { requirePermission } from "@/infrastructure/auth/guards";
 import {
@@ -17,7 +20,7 @@ import {
   productRepository,
 } from "@/infrastructure/repositories";
 import { imageStorage } from "@/infrastructure/storage";
-import { runAction } from "./action-result";
+import { runAction, runDataAction } from "./action-result";
 import { revalidateCatalogViews } from "./revalidate";
 
 // The admin panel (the admin role has every permission).
@@ -39,6 +42,40 @@ export async function createProduct(input: unknown) {
   });
 }
 
+// "Código no registrado → crear aquí", from the Almacén's phone: whoever
+// receives or counts stock can register the pack in hand (name, category,
+// price, photo). The admin completes the rest later from Productos.
+export async function quickCreateProduct(input: unknown) {
+  return runDataAction(async () => {
+    await requirePermission("stock");
+    const result = await quickCreateProductUseCase(
+      {
+        products: productRepository,
+        categories: categoryRepository,
+        presentations: presentationRepository,
+      },
+      input,
+    );
+    revalidateCatalogViews();
+    return result;
+  });
+}
+
+// The categories to choose from in that form.
+export async function listQuickCategories() {
+  return runDataAction(async () => {
+    await requirePermission("stock");
+    const categories = await listActiveCategoriesUseCase(categoryRepository);
+    return categories.map((c) => ({
+      id: c.id,
+      name: c.name,
+      parentId: c.parentId,
+      icon: c.icon,
+      isActive: c.isActive,
+    }));
+  });
+}
+
 export async function updateProduct(input: unknown) {
   return runAction(async () => {
     await requireAdmin();
@@ -49,6 +86,19 @@ export async function updateProduct(input: unknown) {
         presentations: presentationRepository,
         images: imageStorage,
       },
+      input,
+    );
+
+    revalidateCatalogViews();
+  });
+}
+
+// "Niveles de stock": minimum and critical level of many products at once.
+export async function updateStockLevels(input: unknown) {
+  return runAction(async () => {
+    await requireAdmin();
+    await updateStockLevelsUseCase(
+      { products: productRepository, categories: categoryRepository },
       input,
     );
 

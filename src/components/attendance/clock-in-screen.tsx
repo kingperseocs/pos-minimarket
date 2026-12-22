@@ -9,6 +9,7 @@ import {
   WifiOffIcon,
 } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
+import { Duration } from "@/components/duration";
 import { LogoutButton } from "@/components/layout/logout-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -84,7 +85,7 @@ export function ClockInDone({ clockInAt, onContinue }: { clockInAt: string; onCo
         <CardDescription>
           {late > 0 ? (
             <span className="font-medium text-amber-700 dark:text-amber-400">
-              Tardanza: {late} min. Quedó registrada.
+              Tardanza: <Duration minutes={late} />. Quedó registrada.
             </span>
           ) : (
             "¡Que tengas un buen turno!"
@@ -190,14 +191,14 @@ export function ClockInScreen({ onClockedIn }: { onClockedIn: (clockInAt: string
             {clockInBlockedMessage(clockWindow)}
             {waitMinutes > 0 && waitMinutes <= 60 && (
               <span className="block font-medium tabular-nums">
-                Faltan {waitMinutes} min.
+                Faltan <Duration minutes={waitMinutes} />.
               </span>
             )}
           </p>
         )}
         {late > 0 && (
           <p className="rounded-md bg-amber-500/10 px-3 py-2 text-center text-sm text-amber-800 dark:text-amber-300">
-            Llegas {late} min tarde. Quedará registrado.
+            Llegas <Duration minutes={late} /> tarde. Quedará registrado.
           </p>
         )}
         {!isOnline && (
@@ -334,15 +335,27 @@ function ForgottenExitStep() {
             aria-describedby="forgotten-exit-reason-count"
             className="max-h-48 min-h-24 resize-none"
           />
-          <span
-            id="forgotten-exit-reason-count"
-            className={cn(
-              "self-end text-xs tabular-nums",
-              tooLong ? "font-medium text-destructive" : "text-muted-foreground",
-            )}
-          >
-            {words} / {MAX_CORRECTION_REASON_WORDS} palabras
-          </span>
+          <div className="flex items-center justify-between gap-2 text-xs">
+            {/* Says why it can't be sent yet, instead of a silent grey button. */}
+            <span
+              className={cn(
+                reason.trim().length > 0 && reason.trim().length < 5
+                  ? "font-medium text-amber-700 dark:text-amber-400"
+                  : "text-muted-foreground",
+              )}
+            >
+              {reason.trim().length < 5 ? "Escribe al menos 5 letras" : ""}
+            </span>
+            <span
+              id="forgotten-exit-reason-count"
+              className={cn(
+                "tabular-nums",
+                tooLong ? "font-medium text-destructive" : "text-muted-foreground",
+              )}
+            >
+              {words} / {MAX_CORRECTION_REASON_WORDS} palabras
+            </span>
+          </div>
         </div>
         <p className="text-xs text-muted-foreground">
           El administrador revisará tu pedido. Hasta que lo apruebe, ese día figura sin salida.
@@ -354,7 +367,7 @@ function ForgottenExitStep() {
         )}
         <Button
           size="lg"
-          disabled={isPending || reason.trim().length < 5 || tooLong}
+          disabled={isPending}
           onClick={handleSend}
         >
           {isPending ? "Enviando..." : `Salí a las ${toHhmm(minutes)} · Enviar`}

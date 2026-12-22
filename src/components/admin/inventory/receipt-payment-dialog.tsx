@@ -23,6 +23,7 @@ import {
   type SupplierPaymentMethod,
 } from "@/domain/entities/receiving";
 import { formatSoles } from "@/lib/money";
+import { safeAction } from "@/lib/safe-action";
 
 // "Marcar pagado" on a receipt whose invoice is still unpaid.
 export function MarkReceiptPaidDialog({
@@ -49,7 +50,7 @@ export function MarkReceiptPaidDialog({
     }
     setError(null);
     startTransition(async () => {
-      const result = await markReceiptPaid({ receiptId, method, note });
+      const result = await safeAction(() => markReceiptPaid({ receiptId, method, note }));
       if (!result.ok) {
         setError(result.error);
         return;
@@ -152,7 +153,7 @@ export function UndoReceiptPaymentButton({ receiptId }: { receiptId: number }) {
       disabled={isPending}
       onClick={() =>
         startTransition(async () => {
-          const result = await markReceiptUnpaid(receiptId);
+          const result = await safeAction(() => markReceiptUnpaid(receiptId));
           if (result.ok) toast("La factura volvió a «Por pagar»");
           else toast.error(result.error);
         })

@@ -2,13 +2,13 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "NAVEXPRESS",
-    short_name: "NAVEXPRESS",
-    description: "NAVEXPRESS: punto de venta para minimarket, con soporte offline",
+    name: "NavExpress",
+    short_name: "NavExpress",
+    description: "NavExpress: punto de venta para minimarket, con soporte offline",
     start_url: "/",
     display: "standalone",
     background_color: "#ffffff",
-    theme_color: "#166534",
+    theme_color: "#13274f",
     orientation: "portrait",
     icons: [
       { src: "/icon-192.png", sizes: "192x192", type: "image/png" },

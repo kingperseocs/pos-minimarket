@@ -25,7 +25,12 @@ function toCategory(row: typeof categories.$inferSelect): Category {
     sortOrder: row.sortOrder,
     tracksExpiry: row.tracksExpiry,
     expiryWarningDays: row.expiryWarningDays,
+    minStock: row.minStock,
+    criticalStock: row.criticalStock,
+    counterMin: row.counterMin,
     isActive: row.isActive,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   };
 }
 

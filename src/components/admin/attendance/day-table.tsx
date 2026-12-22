@@ -2,10 +2,10 @@ import Link from "next/link";
 import type { PersonReport } from "@/application/use-cases/attendance/reports";
 import { DataTable } from "@/components/admin/data-table";
 import { storeHhmm } from "@/components/attendance/time-format";
+import { Duration } from "@/components/duration";
 import { Button } from "@/components/ui/button";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { USER_ROLE_LABELS } from "@/domain/entities/user";
-import { formatMinutes } from "@/domain/services/attendance";
 import { STORE_TIME_ZONE } from "@/domain/value-objects/store-time";
 import { AddAttendanceDialog } from "./add-attendance-dialog";
 import { DayStatusBadge, MarkFlags } from "./day-status";
@@ -65,19 +65,19 @@ export function DayTable({ reports, dateKey }: { reports: PersonReport[]; dateKe
                 : day.records.map((r) => <div key={r.id}>{time(r.clockOutAt)}</div>)}
             </TableCell>
             <TableCell className="text-right text-sm tabular-nums">
-              {day.workedMinutes > 0 ? formatMinutes(day.workedMinutes) : "—"}
+              {day.workedMinutes > 0 ? <Duration minutes={day.workedMinutes} /> : "—"}
             </TableCell>
             <TableCell className="text-right text-sm tabular-nums">
               {day.lateMinutes > 0 ? (
                 <span className="font-medium text-amber-700 dark:text-amber-400">
-                  {day.lateMinutes} min
+                  <Duration minutes={day.lateMinutes} />
                 </span>
               ) : (
                 "—"
               )}
             </TableCell>
             <TableCell className="text-right text-sm tabular-nums">
-              {day.earlyLeaveMinutes > 0 ? `${day.earlyLeaveMinutes} min` : "—"}
+              {day.earlyLeaveMinutes > 0 ? <Duration minutes={day.earlyLeaveMinutes} /> : "—"}
             </TableCell>
             <TableCell>
               <div className="flex items-center gap-2">

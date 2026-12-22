@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2Icon, SearchIcon, XIcon } from "lucide-react";
+import { FileSpreadsheetIcon, FunnelXIcon, Loader2Icon, SearchIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -23,8 +23,9 @@ import { cn } from "@/lib/utils";
 const ALL = "all";
 
 // Writes one search param (or removes it) keeping the others, without
-// adding a history entry per keystroke.
-function useParamWriter() {
+// adding a history entry per keystroke. A new filter starts again from the
+// first page (tables paginated on the server keep it in ?pagina).
+export function useParamWriter() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -34,6 +35,7 @@ function useParamWriter() {
     const next = new URLSearchParams(params.toString());
     if (value) next.set(name, value);
     else next.delete(name);
+    if (name !== "pagina") next.delete("pagina");
     // The old alias of ?categoria (links from before the filters).
     if (name === "categoria") next.delete("category");
     const query = next.toString();
@@ -132,6 +134,8 @@ export function SelectFilter({
       value={current}
       onValueChange={(value) => write(param, !value || value === ALL ? null : value)}
       emptyText="Ninguna opción coincide"
+      clearable
+      clearLabel={`Quitar filtro: ${label}`}
       className={cn("w-full sm:w-56", className)}
     />
   );
@@ -169,11 +173,19 @@ export function StatusFilter() {
 }
 
 // Back to the unfiltered list; only while a filter is on.
+// Always on the bar, so it's easy to find; greyed out until a filter is set.
 export function ClearFilters({ href, active }: { href: string; active: boolean }) {
-  if (!active) return null;
   return (
-    <Button variant="ghost" size="sm" nativeButton={false} render={<Link href={href} />}>
-      <XIcon data-icon="inline-start" />
+    <Button
+      variant="ghost"
+      size="sm"
+      nativeButton={false}
+      aria-disabled={!active}
+      tabIndex={active ? undefined : -1}
+      className={cn(!active && "pointer-events-none opacity-50")}
+      render={<Link href={href} />}
+    >
+      <FunnelXIcon data-icon="inline-start" />
       Limpiar filtros
     </Button>
   );
@@ -185,8 +197,28 @@ export function NoResults({ href }: { href: string }) {
     <div className="flex flex-col items-center gap-2 rounded-xl border bg-muted/30 p-8 text-center text-sm text-muted-foreground">
       Ningún resultado con estos filtros.
       <Button variant="outline" size="sm" nativeButton={false} render={<Link href={href} />}>
+        <FunnelXIcon data-icon="inline-start" />
         Limpiar filtros
       </Button>
     </div>
+  );
+}
+
+// "Excel" at the right end of the bar: downloads the table with the filters
+// in the URL right now (the route applies the same ones).
+export function ExportButton({ href, disabled = false }: { href: string; disabled?: boolean }) {
+  const params = useSearchParams();
+  const query = params.toString();
+  return (
+    <Button
+      variant="outline"
+      className={cn("ml-auto text-emerald-700 hover:text-emerald-800", disabled && "pointer-events-none opacity-50")}
+      nativeButton={false}
+      aria-disabled={disabled}
+      render={<a href={query ? `${href}?${query}` : href} download />}
+    >
+      <FileSpreadsheetIcon data-icon="inline-start" />
+      Excel
+    </Button>
   );
 }

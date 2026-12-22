@@ -32,6 +32,7 @@ import {
 import { USER_ROLE_LABELS } from "@/domain/entities/user";
 import { cn } from "@/lib/utils";
 import { textOn, type StaffMember } from "./calendar-utils";
+import { safeAction } from "@/lib/safe-action";
 
 export interface ShiftDraft {
   // Null = new shift.
@@ -132,7 +133,7 @@ function ShiftForm({
     if (!draft.userId) return setError("Elige al trabajador");
     startTransition(async () => {
       const payload = { ...draft, userId: draft.userId, note: draft.note ?? "" };
-      const result = isNew ? await createShift(payload) : await updateShift(payload);
+      const result = isNew ? await safeAction(() => createShift(payload)) : await safeAction(() => updateShift(payload));
       if (!result.ok) return setError(result.error);
       toast.success(isNew ? "Turno agregado" : "Turno actualizado");
       onSaved();
@@ -143,7 +144,7 @@ function ShiftForm({
   function remove() {
     if (draft.id === null) return;
     startTransition(async () => {
-      const result = await deleteShift(draft.id);
+      const result = await safeAction(() => deleteShift(draft.id));
       if (!result.ok) return setError(result.error);
       toast.success("Turno eliminado");
       onSaved();

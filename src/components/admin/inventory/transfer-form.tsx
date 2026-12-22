@@ -1,15 +1,26 @@
 "use client";
 
-import { ArrowRightIcon, PlusIcon, XIcon } from "lucide-react";
+import { CheckIcon, PlusIcon, StoreIcon, CupSodaIcon, XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { transferStock } from "@/actions/inventory";
 import { DraftControls, toastCleared } from "@/components/admin/form-dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { PaperNote } from "@/components/ui/paper-note";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   Select,
   SelectContent,
@@ -17,24 +28,62 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { QuantityText } from "@/components/quantity-text";
 import { QuantityStepper } from "@/components/scanner/quantity-stepper";
 import { ScanHint, useScanFlash } from "@/components/scanner/scanner-status";
 import { buildBarcodeIndex } from "@/domain/services/barcode-scan";
 import type { CaptureSource } from "@/domain/value-objects/capture-source";
 import { useFormDraft } from "@/hooks/use-form-draft";
+import { TransferProductPicker } from "./transfer-product-picker";
 import { useScanner } from "@/hooks/use-scanner";
-import { describeUnits } from "@/domain/services/packaging";
+import { displayLocationName } from "@/domain/services/location-display";
+import { transferSentences } from "@/domain/services/packaging-description";
 import { cn } from "@/lib/utils";
+import type { LocationKind } from "@/domain/entities/inventory";
+import {
+  TRANSFER_REQUEST_PRIORITY_ICONS,
+  TRANSFER_REQUEST_PRIORITY_LABELS,
+  type TransferRequest,
+  type TransferRequestLine,
+} from "@/domain/entities/receiving";
+import {
+  highestPriority,
+  mergeRequestLines,
+  requestIdsText,
+  requestLineText,
+  type SuggestedTransferLine,
+} from "@/domain/services/transfer-request";
+import { LOCATION_KIND_LABELS } from "@/domain/entities/inventory";
+import { safeAction } from "@/lib/safe-action";
 
 export type TransferProductOption = {
   id: number;
   name: string;
   // Units in the Almacén right now.
   available: number;
-  // Units already in the Tienda.
-  inStore: number;
+  // Units already at each point of sale, by location id.
+  atPoint: Record<number, number>;
   barcode: string | null;
-  presentations: { id: number; name: string; unitsTotal: number; barcode: string | null }[];
+  // Its effective minimum (for "sugerir lo que se está acabando").
+  minStock?: number;
+  presentations: {
+    id: number;
+    name: string;
+    unitsTotal: number;
+    barcode: string | null;
+    // What it contains (null = units), to say "cada Caja trae 18 Paquetes".
+    parentId?: number | null;
+    qtyOfParent?: number;
+  }[];
+};
+
+// A point of sale it can go to (the kiosk or a vending machine).
+export type TransferDestination = {
+  id: number;
+  name: string;
+  kind: LocationKind;
+  address: string | null;
+  cover: string | null;
 };
 
 const UNIT = "unit";
@@ -66,26 +115,107 @@ function smallestPack(product: TransferProductOption | undefined) {
   return String(packs.reduce((a, b) => (b.unitsTotal < a.unitsTotal ? b : a)).id);
 }
 
-// Almacén → Tienda: from then on the products show up at the till.
+// A request's line as it was asked ("2 Cajas"), as many whole packs as the
+// Almacén holds; if not even one, in units.
+function requestedLine(
+  line: TransferRequestLine,
+  product: TransferProductOption,
+): Pick<Line, "productId" | "presentation" | "quantity"> {
+  const pack = product.presentations.find((p) => p.id === line.presentationId);
+  const packs = pack && line.quantity ? Math.min(line.quantity, Math.floor(product.available / pack.unitsTotal)) : 0;
+  return pack && packs >= 1
+    ? { productId: String(product.id), presentation: String(pack.id), quantity: String(packs) }
+    : { productId: String(product.id), presentation: UNIT, quantity: String(Math.min(line.units, product.available)) };
+}
+
+// Almacén → a point of sale: the kiosk (then it sells at the till) or a
+// vending machine.
 export function TransferForm({
   products,
+  destinations: allDestinations,
+  initialDestinationId,
   doneHref,
+  requests = [],
+  suggestions,
+  destinationHref,
 }: {
   products: TransferProductOption[];
+  destinations: TransferDestination[];
+  // Preselected point (?a=id), else the kiosk.
+  initialDestinationId?: number;
   // Where to go once saved (admin history or the warehouse home).
   doneHref: string;
+  // The requests being prepared together (all for the same point): their
+  // quantities come in, the destination is fixed and the transfer closes them.
+  requests?: TransferRequest[];
+  // With no request: what is running out at the chosen point, already in
+  // the list so nobody searches product by product.
+  suggestions?: SuggestedTransferLine[];
+  // Changing the point reloads its own suggestions: this href + its id.
+  destinationHref?: string;
 }) {
   const router = useRouter();
+  const request = requests[0];
+  const requestIds = requests.map((r) => r.id);
+  // One line per product, however many requests asked for it.
+  const requestedLines = mergeRequestLines(requests);
+  const priority = highestPriority(requests.map((r) => r.priority));
+  const requesters = [...new Set(requests.map((r) => r.requestedByName).filter(Boolean))];
+  const destinations = request
+    ? allDestinations.filter((d) => d.id === request.toLocationId)
+    : allDestinations;
+  const requestForm = (): FormState => ({
+    note: "",
+    lines: requestedLines
+      .map((line) => {
+        const product = products.find((p) => p.id === line.productId);
+        if (!product) return null;
+        return { ...newLine(), ...requestedLine(line, product) };
+      })
+      .filter((line): line is Line => line !== null),
+  });
+  const suggestedForm = (): FormState => ({
+    note: "",
+    lines: (suggestions ?? []).map((line) => ({
+      ...newLine(),
+      productId: String(line.productId),
+      presentation: line.presentationId === null ? UNIT : String(line.presentationId),
+      quantity: String(line.quantity),
+    })),
+  });
+  const suggested = !request && (suggestions?.length ?? 0) > 0;
+  // Where the form starts: the request, else the suggestions, else empty.
+  const startForm = (): FormState => {
+    const start = request ? requestForm() : suggestedForm();
+    return start.lines.length > 0 ? start : blankForm();
+  };
+  // Asked for but with nothing in the Almacén: can't be sent.
+  const unavailable = requestedLines.filter((line) => !products.some((p) => p.id === line.productId));
+  const [destinationId, setDestinationId] = useState<number | null>(
+    () =>
+      request?.toLocationId ??
+      destinations.find((d) => d.id === initialDestinationId)?.id ??
+      destinations.find((d) => d.kind === "store")?.id ??
+      destinations[0]?.id ??
+      null,
+  );
+  const destination = destinations.find((d) => d.id === destinationId) ?? null;
+  // Shown with the store's own names (Corpac-Hco); a machine keeps its name.
+  const toName = destination ? displayLocationName(destination.name) : "el punto de venta";
   const [isPending, startTransition] = useTransition();
-  const [lines, setLines] = useState<Line[]>([newLine()]);
+  const [lines, setLines] = useState<Line[]>(() => startForm().lines);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   // A transfer being prepared survives leaving the page or reloading it.
   const draft = useFormDraft<FormState>({
-    key: "transfer:new",
+    key: request
+      ? `transfer:request:${requestIds.join("-")}`
+      : suggested
+        ? `transfer:suggested:${destinationId}`
+        : "transfer:new",
     values: { note, lines },
-    baseline: blankForm(),
+    baseline: startForm(),
     enabled: true,
     onRestore: applyForm,
   });
@@ -116,7 +246,21 @@ export function TransferForm({
     toastCleared(() => applyForm(before));
   }
 
-  function update(key: string, patch: Partial<Line>) {
+  // Several picked at once: a line each, in its usual pack, quantity to fill.
+  // An empty line left at the end makes room for them.
+  function addProducts(productIds: string[]) {
+    if (productIds.length === 0) return;
+    setLines((prev) => [
+      ...prev.filter((line) => line.productId !== "" || line.quantity !== ""),
+      ...productIds.map((productId) => ({
+        ...newLine(),
+        productId,
+        presentation: smallestPack(products.find((p) => String(p.id) === productId)),
+      })),
+    ]);
+  }
+
+    function update(key: string, patch: Partial<Line>) {
     setLines((prev) =>
       prev.map((line) => (line.key === key ? { ...line, ...patch } : line)),
     );
@@ -135,8 +279,8 @@ export function TransferForm({
   const feedback = useScanFlash();
   const [scannedKey, setScannedKey] = useState<string | null>(null);
 
-  // Each trigger on what goes to the shop floor adds 1 (box or unit).
-  const { lastScanAt } = useScanner((code, source) => {
+  // Each scan of what goes to the shop floor adds 1 (box or unit).
+  function handleCode(code: string, source: CaptureSource) {
     const target = barcodes.get(code);
     if (!target) {
       feedback.fail();
@@ -150,7 +294,7 @@ export function TransferForm({
     if (!product) {
       // Codes only cover what the Almacén holds: anything else isn't here.
       feedback.fail();
-      toast.error("Ese producto no tiene stock en el Almacén", { id: "scan-unknown" });
+      toast.error("Ese producto no tiene stock en Almacén-Home", { id: "scan-unknown" });
       return;
     }
     const presentation =
@@ -184,13 +328,44 @@ export function TransferForm({
     requestAnimationFrame(() =>
       document.getElementById(`line-${key}`)?.scrollIntoView({ block: "center", behavior: "smooth" }),
     );
-  });
+  }
+  // A computer's keyboard: a code typed + Enter with nothing focused.
+  useScanner(handleCode);
 
+  const [confirming, setConfirming] = useState(false);
+  // What the confirmation shows: each product with its units.
+  const summary = lines
+    .map((line) => {
+      const product = products.find((p) => String(p.id) === line.productId);
+      if (!product) return null;
+      const pack = product.presentations.find((p) => String(p.id) === line.presentation);
+      return { name: product.name, units: (Number(line.quantity) || 0) * (pack?.unitsTotal ?? 1) };
+    })
+    .filter((line): line is { name: string; units: number } => line !== null && line.units > 0);
+  const summaryUnits = summary.reduce((sum, line) => sum + line.units, 0);
+
+  // First "¿Seguro?": moving stock is done once and the kiosk counts it.
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
+    if (!destination) {
+      setError("Elige a dónde llevas los productos");
+      return;
+    }
+    if (summary.length === 0) {
+      setError("Agrega al menos un producto con su cantidad");
+      return;
+    }
+    setConfirming(true);
+  }
+
+  function transfer() {
+    setConfirming(false);
     startTransition(async () => {
-      const result = await transferStock({
+      if (!destination) return;
+      const result = await safeAction(() => transferStock({
+        toLocationId: destination.id,
+        requestIds,
         note,
         lines: lines.map((line) => ({
           productId: line.productId,
@@ -198,12 +373,18 @@ export function TransferForm({
           quantity: line.quantity,
           captureSource: line.captureSource,
         })),
-      });
+      }));
       if (!result.ok) {
         setError(result.error);
+        // The footer button may be far from the error text: say it there too.
+        toast.error(result.error, { id: "save-failed" });
         return;
       }
-      toast.success(`Traslado #${result.data.id} listo: ya se puede vender en caja`);
+      toast.success(
+        destination.kind === "store"
+          ? `Traslado #${result.data.id} en camino: la caja lo confirmará al recibirlo`
+          : `Traslado #${result.data.id} listo: quedó registrado en ${displayLocationName(destination.name)}`,
+      );
       draft.clear();
       router.push(doneHref);
     });
@@ -211,17 +392,63 @@ export function TransferForm({
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-      <div className="flex items-center gap-3 text-sm font-medium">
-        <span className="rounded-lg border px-3 py-1.5">Almacén</span>
-        <ArrowRightIcon className="size-4 text-muted-foreground" />
-        <span className="rounded-lg border border-primary bg-primary/5 px-3 py-1.5">
-          Tienda
-        </span>
-      </div>
+      <DestinationPicker
+        destinations={destinations}
+        value={destinationId}
+        onChange={(id) =>
+          destinationHref && id !== destinationId ? router.replace(`${destinationHref}${id}`) : setDestinationId(id)
+        }
+      />
+
+      {suggested && (
+        <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 text-sm">
+          <p className="font-semibold">
+            📋 Lo que se está acabando en {toName}: {suggestions?.length}{" "}
+            {suggestions?.length === 1 ? "producto" : "productos"}
+          </p>
+          <p className="text-muted-foreground">
+            Ya están en la lista con la cantidad sugerida, en la presentación que mueve el almacén. Ajusta,
+            quita (✕) lo que no lleves o agrega más, y envía.
+          </p>
+        </div>
+      )}
+
+      {request && priority && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
+          <p className="font-semibold">
+            📝 Preparando{" "}
+            {requests.length === 1 ? `el pedido #${request.id}` : requestIdsText(requestIds).replace("Pedidos", "los pedidos")}
+            {requesters.length > 0 && ` de ${requesters.join(", ")}`} ·{" "}
+            {TRANSFER_REQUEST_PRIORITY_ICONS[priority]} Prioridad{" "}
+            {TRANSFER_REQUEST_PRIORITY_LABELS[priority].toLowerCase()}
+          </p>
+          <p className="text-muted-foreground">
+            {requests.length > 1
+              ? `Los productos de los ${requests.length} pedidos ya están juntos en la lista`
+              : "Ya están las cantidades pedidas"}
+            {requestedLines.some((l) => l.presentationName) ? ", en la presentación pedida" : " en unidades"}
+            . Se envían en un solo traslado; si no alcanza, envía lo que haya: el administrador verá la diferencia.
+          </p>
+          {requests
+            .filter((r) => r.note)
+            .map((r) => (
+              <p key={r.id} className="mt-1">
+                📝 {requests.length > 1 && `#${r.id}: `}
+                {r.note}
+              </p>
+            ))}
+          {unavailable.length > 0 && (
+            <p className="mt-1 text-amber-800 dark:text-amber-300">
+              Sin stock en Almacén-Home:{" "}
+              {unavailable.map((l) => `${l.productName} (pedido ${requestLineText(l)})`).join(", ")}.
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-col gap-3">
-        <ScanHint lastScanAt={lastScanAt} flash={feedback.flash}>
-          Dispara el lector sobre lo que llevas a la Tienda.
+        <ScanHint flash={feedback.flash} onScan={(code) => handleCode(code, "scan")}>
+          Escanea lo que llevas a {toName}.
         </ScanHint>
         {lines.map((line, index) => {
           const product = products.find((p) => String(p.id) === line.productId);
@@ -247,37 +474,33 @@ export function TransferForm({
                 <div className="flex items-end gap-2">
                   <div className="flex flex-1 flex-col gap-2">
                     <Label htmlFor={`product-${line.key}`} required>Producto {index + 1}</Label>
-                    <Select
+                    <SearchableSelect
+                      id={`product-${line.key}`}
                       value={line.productId || null}
                       onValueChange={(value) =>
                         value &&
                         update(line.key, {
-                          productId: value as string,
+                          productId: value,
                           presentation: smallestPack(products.find((p) => String(p.id) === value)),
                           captureSource: "manual",
                         })
                       }
-                      items={products.map((p) => ({
+                      placeholder="Elige el producto"
+                      searchPlaceholder="Buscar por nombre o código…"
+                      emptyText="Ningún producto coincide"
+                      options={products.map((p) => ({
                         value: String(p.id),
-                        label: `${p.name} (${p.available} en Almacén)`,
+                        label: `${p.name} (${p.available} en Almacén-Home)`,
+                        // Searchable by its barcode too.
+                        hint: p.barcode ?? undefined,
                       }))}
-                    >
-                      <SelectTrigger id={`product-${line.key}`} className="w-full">
-                        <SelectValue placeholder="Elige el producto" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {products.map((p) => (
-                          <SelectItem key={p.id} value={String(p.id)}>
-                            {p.name} ({p.available} en Almacén)
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    />
                   </div>
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon-sm"
+                    size="icon"
+                    className="size-9 shrink-0 rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200 hover:text-rose-800 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25"
                     aria-label={`Quitar producto ${index + 1}`}
                     disabled={lines.length === 1}
                     onClick={() => setLines((prev) => prev.filter((l) => l.key !== line.key))}
@@ -329,39 +552,38 @@ export function TransferForm({
                   </div>
                 </div>
                 {product && units > 0 && (
-                  <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-lg border bg-muted/30 p-3 text-sm tabular-nums">
-                    <dt className="text-muted-foreground">Llevas a la Tienda</dt>
-                    <dd className="font-semibold">
-                      {pack ? `${line.quantity} ${pack.name} = ${units} und` : `${units} und`}
-                    </dd>
-                    <dt className="text-muted-foreground">Almacén</dt>
-                    <dd className={cn(tooMany && "font-medium text-destructive")}>
-                      {tooMany
-                        ? `Solo hay ${describeUnits(product.available, sayIn)}${sayIn ? ` (${product.available} und)` : ""}`
-                        : `${product.available} und → quedan ${product.available - units} und` +
-                          (sayIn && product.available - units >= sayIn.unitsTotal
-                            ? ` (${describeUnits(product.available - units, sayIn)})`
-                            : "")}
-                    </dd>
-                    <dt className="text-muted-foreground">Tienda</dt>
-                    <dd>
-                      {product.inStore} und → tendrá {product.inStore + (tooMany ? 0 : units)} und
-                    </dd>
-                  </dl>
+                  <TransferSummary
+                    packNames={product.presentations.map((p) => p.name)}
+                    {...transferSentences({
+                      quantity: Number(line.quantity) || 0,
+                      pack,
+                      packs: product.presentations,
+                      sayIn,
+                      available: product.available,
+                      inStore: destination ? (product.atPoint[destination.id] ?? 0) : 0,
+                      destination: toName,
+                    })}
+                  />
                 )}
               </CardContent>
             </Card>
           );
         })}
-        <Button
-          type="button"
-          variant="outline"
-          className="self-start"
-          onClick={() => setLines((prev) => [...prev, newLine()])}
-        >
-          <PlusIcon data-icon="inline-start" />
-          Agregar producto
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <TransferProductPicker
+            products={products}
+            inList={lines.map((line) => line.productId).filter(Boolean)}
+            onAdd={addProducts}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setLines((prev) => [...prev, newLine()])}
+          >
+            <PlusIcon data-icon="inline-start" />
+            Agregar producto
+          </Button>
+        </div>
       </div>
 
       <PaperNote
@@ -384,10 +606,141 @@ export function TransferForm({
           draftStatus={draft.status}
           className="mr-auto"
         />
-        <Button type="submit" size="lg" disabled={isPending}>
-          {isPending ? "Trasladando..." : "Trasladar a Tienda"}
+        <Button type="submit" size="lg" disabled={isPending || !destination}>
+          {isPending ? "Trasladando..." : `Trasladar a ${destination ? displayLocationName(destination.name) : "un punto"}`}
         </Button>
       </div>
+
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Trasladar a {toName}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {summary.length} {summary.length === 1 ? "producto" : "productos"} · {summaryUnits}{" "}
+              {summaryUnits === 1 ? "und" : "unds"}. Revisa que sea lo que llevas: el stock sale de
+              Almacén-Home ahora.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <ul className="max-h-48 overflow-y-auto rounded-lg border text-sm">
+            {summary.map((line, index) => (
+              <li key={index} className="flex justify-between gap-3 border-b px-3 py-1.5 last:border-0">
+                <span className="min-w-0 break-words">{line.name}</span>
+                <span className="shrink-0 font-semibold tabular-nums">
+                  {line.units} {line.units === 1 ? "und" : "unds"}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <AlertDialogFooter>
+            <AlertDialogCancel>No, volver a verificar</AlertDialogCancel>
+            <AlertDialogAction onClick={transfer}>Sí, trasladar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </form>
+  );
+}
+
+// "¿A dónde lo llevas?": one card per active point of sale, cover photo,
+// name and type. Radio semantics so the keyboard and screen readers work.
+export function DestinationPicker({
+  destinations,
+  value,
+  onChange,
+}: {
+  destinations: TransferDestination[];
+  value: number | null;
+  onChange: (id: number) => void;
+}) {
+  if (destinations.length === 0) {
+    return (
+      <p role="alert" className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+        No hay puntos de venta activos. El administrador los crea en Ubicaciones.
+      </p>
+    );
+  }
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 text-sm font-medium">¿A dónde lo llevas?</legend>
+      <div role="radiogroup" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {destinations.map((d) => {
+          const selected = d.id === value;
+          const Icon = d.kind === "vending" ? CupSodaIcon : StoreIcon;
+          return (
+            <button
+              key={d.id}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => onChange(d.id)}
+              className={cn(
+                "group relative flex flex-col overflow-hidden rounded-xl border bg-card text-left transition-all",
+                "outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                selected ? "border-primary ring-2 ring-primary" : "hover:-translate-y-0.5 hover:shadow-md",
+              )}
+            >
+              <div className="relative aspect-[16/9] w-full bg-muted">
+                {d.cover ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={d.cover} alt="" className="size-full object-cover" loading="lazy" />
+                ) : (
+                  <div className="flex size-full items-center justify-center text-muted-foreground">
+                    <Icon className="size-8" />
+                  </div>
+                )}
+                {selected && (
+                  <span className="absolute top-2 right-2 flex size-6 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                    <CheckIcon className="size-4" />
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-col gap-0.5 p-3">
+                <span className="truncate text-sm font-semibold">{displayLocationName(d.name)}</span>
+                <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <Icon className="size-3.5" />
+                  {LOCATION_KIND_LABELS[d.kind]}
+                </span>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+// What the transfer does, in plain sentences: what you take, what stays in
+// the Almacén and how the Tienda ends up.
+function TransferSummary({
+  carry,
+  warehouse,
+  store,
+  tooMany,
+  packNames,
+}: {
+  carry: string;
+  warehouse: string;
+  store: string;
+  tooMany: boolean;
+  // To stress the pack words ("Caja", "Paquetes") in the sentences.
+  packNames: string[];
+}) {
+  return (
+    <ul className="flex flex-col gap-1.5 rounded-lg border bg-muted/30 p-3 text-sm">
+      <li>
+        <QuantityText text={carry} packNames={packNames} />
+      </li>
+      <li
+        className={cn(
+          "text-muted-foreground",
+          tooMany && "font-medium text-destructive [&_strong]:text-destructive",
+        )}
+      >
+        <QuantityText text={warehouse} packNames={packNames} />
+      </li>
+      <li className="text-muted-foreground">
+        <QuantityText text={store} packNames={packNames} />
+      </li>
+    </ul>
   );
 }

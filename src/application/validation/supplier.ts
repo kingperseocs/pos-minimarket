@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { MAX_BANK_ACCOUNTS } from "@/domain/entities/supplier";
 import { isValidRuc } from "@/domain/services/ruc";
 import { idSchema } from "./id";
 
@@ -63,29 +62,20 @@ const optionalUrl = z
   .nullable()
   .default(null);
 
-// Digits only: spaces and dashes typed from the voucher are dropped.
-const digitsOnly = (value: string) => value.replace(/[\s-]/g, "");
+const optionalTime = z
+  .string()
+  .trim()
+  .refine((value) => value === "" || /^([01]\d|2[0-3]):[0-5]\d$/.test(value), {
+    message: "Hora inválida",
+  })
+  .transform((value) => value || null)
+  .nullable()
+  .default(null);
 
-const bankAccountSchema = z.object({
-  bank: requiredText(40, "Escribe el banco de la cuenta"),
-  accountNumber: z
-    .string("Escribe el número de cuenta")
-    .transform(digitsOnly)
-    .pipe(
-      z
-        .string()
-        .min(1, "Escribe el número de cuenta")
-        .regex(/^\d{6,20}$/, "Número de cuenta inválido: de 6 a 20 dígitos"),
-    ),
-  cci: z
-    .string()
-    .default("")
-    .transform(digitsOnly)
-    .refine((value) => value === "" || /^\d{20}$/.test(value), {
-      message: "El CCI tiene 20 dígitos",
-    })
-    .transform((value) => value || null),
-});
+const weekdays = z
+  .array(z.coerce.number().int().min(0).max(6))
+  .default([])
+  .transform((days) => [...new Set(days)].sort((a, b) => a - b));
 
 const supplierFields = z.object({
   ruc: z
@@ -110,15 +100,19 @@ const supplierFields = z.object({
   website: optionalUrl,
   claimsContactName: optionalText(80),
   claimsPhone: optionalPhone,
-  deliveryDays: z
-    .array(z.coerce.number().int().min(0).max(6))
-    .default([])
-    .refine((days) => days.length > 0, { message: "Elige al menos un día de reparto" })
-    .transform((days) => [...new Set(days)].sort((a, b) => a - b)),
+  // When the store orders: optional, so suppliers saved before can still
+  // be edited.
+  orderDays: weekdays,
+  orderTimeFrom: optionalTime,
+  orderTimeTo: optionalTime,
+  deliveryDays: weekdays.refine((days) => days.length > 0, {
+    message: "Elige al menos un día de reparto",
+  }),
   deliveryTimeFrom: requiredTime("Escribe desde qué hora entrega"),
   deliveryTimeTo: requiredTime("Escribe hasta qué hora entrega"),
   driverName: optionalText(80),
   driverPhone: optionalPhone,
+  banks: optionalText(200),
   acceptsYapePlin: z.boolean().default(false),
   yapePlinPhone: optionalPhone,
   givesCredit: z.boolean().default(false),
@@ -131,12 +125,6 @@ const supplierFields = z.object({
       .max(180, "Entre 1 y 180 días de crédito")
       .nullable(),
   ),
-  // Only how the form asks; "No" is stored as no accounts.
-  hasBankAccounts: z.boolean().default(false),
-  bankAccounts: z
-    .array(bankAccountSchema)
-    .max(MAX_BANK_ACCOUNTS, `Máximo ${MAX_BANK_ACCOUNTS} cuentas`)
-    .default([]),
   catalogUrl: optionalUrl,
   notes: optionalText(500),
   categoryIds: z
@@ -151,14 +139,13 @@ function clearUnanswered(input: unknown) {
   const data = { ...(input as Record<string, unknown>) };
   if (!data.acceptsYapePlin) data.yapePlinPhone = "";
   if (!data.givesCredit) data.creditDays = "";
-  if (!data.hasBankAccounts) data.bankAccounts = [];
   return data;
 }
 
 type Fields = z.infer<typeof supplierFields>;
 
-// The rules between fields: the delivery window, and the details each "Sí"
-// asks for.
+// The rules between fields: the order and delivery windows, and the details
+// each "Sí" asks for.
 function checkSupplier(data: Fields, ctx: z.RefinementCtx) {
   // "HH:MM" strings compare correctly as text.
   if (data.deliveryTimeFrom >= data.deliveryTimeTo) {
@@ -166,6 +153,13 @@ function checkSupplier(data: Fields, ctx: z.RefinementCtx) {
       code: "custom",
       message: "La hora de inicio debe ser antes que la de fin",
       path: ["deliveryTimeTo"],
+    });
+  }
+  if (data.orderTimeFrom && data.orderTimeTo && data.orderTimeFrom >= data.orderTimeTo) {
+    ctx.addIssue({
+      code: "custom",
+      message: "La hora de inicio del pedido debe ser antes que la de fin",
+      path: ["orderTimeTo"],
     });
   }
   if (data.acceptsYapePlin && !data.yapePlinPhone) {
@@ -182,23 +176,11 @@ function checkSupplier(data: Fields, ctx: z.RefinementCtx) {
       path: ["creditDays"],
     });
   }
-  if (data.hasBankAccounts && data.bankAccounts.length === 0) {
-    ctx.addIssue({
-      code: "custom",
-      message: "Agrega al menos una cuenta bancaria",
-      path: ["bankAccounts"],
-    });
-  }
 }
-
-const withoutFormAnswers = ({ hasBankAccounts, ...data }: Fields) => {
-  void hasBankAccounts;
-  return data;
-};
 
 export const supplierSchema = z.preprocess(
   clearUnanswered,
-  supplierFields.superRefine(checkSupplier).transform(withoutFormAnswers),
+  supplierFields.superRefine(checkSupplier),
 );
 
 export const supplierUpdateSchema = z.preprocess(
@@ -206,7 +188,7 @@ export const supplierUpdateSchema = z.preprocess(
   supplierFields
     .extend({ id: idSchema })
     .superRefine(checkSupplier)
-    .transform(({ id, ...data }) => ({ id, ...withoutFormAnswers(data) })),
+    .transform(({ id, ...data }) => ({ id, ...data })),
 );
 
 export type SupplierInput = z.infer<typeof supplierSchema>;

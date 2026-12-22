@@ -4,7 +4,7 @@ import { ValidationError, WorkerNotFoundError } from "@/domain/errors";
 import type { AuditRepository } from "@/domain/repositories/audit-repository";
 import type { IdentityLookup } from "@/domain/repositories/identity-lookup";
 import type { WorkerRepository } from "@/domain/repositories/worker-repository";
-import { workerBirthDateSchema } from "@/application/validation/worker";
+import { workerBirthDateSchema, workerUpdateSchema } from "@/application/validation/worker";
 import { withTimeout } from "./lookup-dni";
 
 export type WorkerAction = "approve" | "reject" | "suspend" | "reactivate";
@@ -116,6 +116,61 @@ export async function updateWorkerBirthDateUseCase(
     actorId,
     workerId: worker.id,
     payload: { from: worker.birthDate, to: data.birthDate },
+    occurredAt: new Date(),
+  });
+}
+
+// Admin corrects a worker's DNI, name, company or birth date. A changed name
+// or DNI is no longer the one RENIEC gave: it is marked as typed by hand, so
+// "Consultar RENIEC" can check it again.
+export async function updateWorkerUseCase(
+  deps: { workers: WorkerRepository; audit: AuditRepository },
+  input: unknown,
+  actorId: number,
+) {
+  const data = workerUpdateSchema.parse(input);
+  const worker = await deps.workers.findById(data.workerId);
+  if (!worker) throw new WorkerNotFoundError();
+
+  if (data.dni !== worker.dni) {
+    const owner = await deps.workers.findByDni(data.dni);
+    if (owner && owner.id !== worker.id) {
+      throw new ValidationError("Ese DNI ya está registrado en otro trabajador.");
+    }
+  }
+
+  const before = {
+    dni: worker.dni,
+    fullName: worker.fullName,
+    company: worker.company,
+    birthDate: worker.birthDate,
+    badgePhotoKey: worker.badgePhotoKey,
+  };
+  const after = {
+    dni: data.dni,
+    fullName: data.fullName,
+    company: data.company,
+    birthDate: data.birthDate,
+    badgePhotoKey: data.badgePhotoKey ?? worker.badgePhotoKey,
+  };
+  const changed = (Object.keys(after) as (keyof typeof after)[]).filter(
+    (key) => before[key] !== after[key],
+  );
+  if (changed.length === 0) return;
+
+  const identityChanged = changed.includes("dni") || changed.includes("fullName");
+  await deps.workers.update(worker.id, {
+    ...after,
+    nameSource: identityChanged ? "manual" : worker.nameSource,
+  });
+  await deps.audit.record({
+    type: "worker_updated",
+    actorId,
+    workerId: worker.id,
+    payload: {
+      from: Object.fromEntries(changed.map((key) => [key, before[key]])),
+      to: Object.fromEntries(changed.map((key) => [key, after[key]])),
+    },
     occurredAt: new Date(),
   });
 }

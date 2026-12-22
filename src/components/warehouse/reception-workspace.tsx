@@ -1,8 +1,17 @@
 "use client";
 
-import { PlusIcon, SearchIcon, TruckIcon, XIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  CalendarCheckIcon,
+  ChevronRightIcon,
+  PlusIcon,
+  SearchIcon,
+  TruckIcon,
+  XIcon,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { DataTablePagination } from "@/components/admin/data-table-pagination";
 import { ScanHint, useScanFlash } from "@/components/scanner/scanner-status";
 import {
   AlertDialog,
@@ -17,9 +26,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { formatDeliverySchedule } from "@/domain/entities/supplier";
 import { buildBarcodeIndex } from "@/domain/services/barcode-scan";
+import { arrivalsToday, sortForPicker } from "@/domain/services/supplier-arrivals";
 import { useFormDraft } from "@/hooks/use-form-draft";
+import { usePagination } from "@/hooks/use-pagination";
 import { useScanner } from "@/hooks/use-scanner";
+import { useQuickProduct } from "@/components/scanner/quick-product-sheet";
+import type { CaptureSource } from "@/domain/value-objects/capture-source";
 import { cn } from "@/lib/utils";
 import { ReceptionSheet, supplierTone } from "./reception-sheet";
 import {
@@ -32,6 +46,7 @@ type Saved = { receptions: OpenReception[]; activeId: string | null };
 
 const startedFormat = new Intl.DateTimeFormat("es-PE", { timeStyle: "short" });
 const EMPTY: Saved = { receptions: [], activeId: null };
+const PICKER_PAGE_SIZE = 10;
 
 // The Almacén's receiving desk: one tab per truck being unloaded (Backus,
 // Costa…), each with its own count, kept on the phone until it is finished.
@@ -111,8 +126,14 @@ export function ReceptionWorkspace(catalog: ReceptionCatalog) {
   const feedback = useScanFlash();
   const [scannedKey, setScannedKey] = useState<string | null>(null);
 
-  // Each trigger on a pack adds 1 pack to the truck on screen.
-  const { lastScanAt } = useScanner((code, source) => {
+  // "Código no registrado": register it here; the scan counts once saved.
+  const quickProduct = useQuickProduct({
+    knownCodes: barcodes,
+    onReady: (code) => handleCode(code, "scan"),
+  });
+  // Each scan of a pack adds 1 pack to the truck on screen.
+  function handleCode(code: string, source: CaptureSource) {
+    if (quickProduct.open) return;
     if (!active || showPicker) {
       feedback.fail();
       toast.error("Primero elige quién llegó", { id: "scan-no-truck" });
@@ -121,11 +142,9 @@ export function ReceptionWorkspace(catalog: ReceptionCatalog) {
     const target = barcodes.get(code);
     const product = target && products.find((p) => p.id === target.productId);
     if (!target || !product) {
+      // Not in the catalog yet: register it right here, then it counts.
       feedback.fail();
-      toast.error("Código no registrado", {
-        id: "scan-unknown",
-        description: `${code}. Agrégalo desde la lista y pide al administrador que registre el código.`,
-      });
+      quickProduct.offer(code);
       return;
     }
     const presentationId = target.kind === "presentation" ? target.presentationId : null;
@@ -162,7 +181,9 @@ export function ReceptionWorkspace(catalog: ReceptionCatalog) {
     requestAnimationFrame(() =>
       document.getElementById(`line-${key}`)?.scrollIntoView({ block: "center", behavior: "smooth" }),
     );
-  });
+  }
+  // A computer's keyboard: a code typed + Enter with nothing focused.
+  useScanner(handleCode);
 
   return (
     <div className="flex flex-col gap-4">
@@ -249,7 +270,7 @@ export function ReceptionWorkspace(catalog: ReceptionCatalog) {
             <AlertDialogTitle>¿Descartar la recepción de {closingName}?</AlertDialogTitle>
             <AlertDialogDescription>
               Se borra lo contado ({closingCount} {closingCount === 1 ? "bulto" : "bultos"}) en este
-              celular. No entra nada al Almacén.
+              celular. No entra nada a Almacén-Home.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -264,11 +285,12 @@ export function ReceptionWorkspace(catalog: ReceptionCatalog) {
         </AlertDialogContent>
       </AlertDialog>
 
-      <ScanHint lastScanAt={lastScanAt} flash={feedback.flash}>
+      <ScanHint flash={feedback.flash} onScan={showPicker ? undefined : (code) => handleCode(code, "scan")}>
         {showPicker
-          ? "Elige quién llegó y luego dispara el lector sobre cada paquete."
-          : "Dispara el lector sobre cada paquete o caja: suma 1 por disparo al camión de arriba."}
+          ? "Elige quién llegó y luego escanea cada paquete."
+          : "Escanea cada paquete o caja: suma 1 por lectura al camión de arriba. Si el código es nuevo, lo registras ahí mismo."}
       </ScanHint>
+      {quickProduct.sheet}
 
       {showPicker ? (
         <SupplierPicker
@@ -300,7 +322,9 @@ export function ReceptionWorkspace(catalog: ReceptionCatalog) {
   );
 }
 
-// Step 1: who arrived? Picking the supplier opens its reception.
+// Step 1: who arrived? Those that deliver today on top, then everyone in a
+// compact, paginated list (50 suppliers fit without flooding the screen).
+// Picking one opens its reception.
 function SupplierPicker({
   catalog,
   openSupplierIds,
@@ -316,7 +340,12 @@ function SupplierPicker({
 }) {
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
-  const suppliers = catalog.suppliers.filter((s) => s.name.toLowerCase().includes(needle));
+  const today = arrivalsToday(catalog.suppliers, catalog.todayWeekday);
+  const all = sortForPicker(
+    catalog.suppliers.filter((s) => s.name.toLowerCase().includes(needle)),
+    openSupplierIds,
+  );
+  const pagination = usePagination(all, PICKER_PAGE_SIZE);
 
   function choose(id: number) {
     if (openSupplierIds.includes(id)) onResume(id);
@@ -324,62 +353,123 @@ function SupplierPicker({
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-heading text-lg font-semibold">¿Quién llegó?</h2>
         {onCancel && (
-          <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+          <Button type="button" variant="outline" onClick={onCancel}>
+            <ArrowLeftIcon data-icon="inline-start" />
             Volver al camión en curso
           </Button>
         )}
       </div>
-      <div className="relative max-w-sm">
-        <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Buscar proveedor"
-          className="pl-8"
-        />
-      </div>
-      {suppliers.length === 0 && (
-        <p className="text-sm text-muted-foreground">
-          No hay proveedores con ese nombre. Pide al administrador que lo registre.
-        </p>
-      )}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {suppliers.map((s) => {
-          const open = openSupplierIds.includes(s.id);
-          return (
-            <div
-              key={s.id}
-              className="flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-xs transition-colors hover:border-primary"
-            >
-              <button
-                type="button"
-                onClick={() => choose(s.id)}
-                className="flex items-center gap-3 text-left"
-              >
-                <span
-                  className={cn(
-                    "flex size-11 shrink-0 items-center justify-center rounded-xl font-heading text-lg font-semibold",
-                    supplierTone(s.id).avatar,
-                  )}
-                  aria-hidden
+
+      {today.length > 0 && needle === "" && (
+        <section className="flex flex-col gap-2" aria-label="Llegan hoy">
+          <h3 className="flex items-center gap-1.5 text-sm font-semibold text-muted-foreground">
+            <CalendarCheckIcon className="size-4" aria-hidden />
+            Llegan hoy
+          </h3>
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {today.map((s) => {
+              const hours = formatDeliverySchedule([], s.deliveryTimeFrom, s.deliveryTimeTo);
+              const open = openSupplierIds.includes(s.id);
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => choose(s.id)}
+                  className="flex items-center gap-3 rounded-xl border-2 border-primary/30 bg-primary/5 p-3 text-left transition-colors hover:border-primary"
                 >
-                  {s.name.slice(0, 1).toUpperCase()}
-                </span>
-                <span className="flex min-w-0 flex-col">
-                  <span className="truncate font-heading font-semibold">{s.name}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {open ? "Recepción en curso: toca para continuar" : "Toca para empezar a contar"}
+                  <SupplierAvatar id={s.id} name={s.name} />
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate font-heading font-semibold">{s.name}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {open ? "En curso: toca para continuar" : `Reparte hoy${hours ? ` · ${hours}` : ""}`}
+                    </span>
                   </span>
-                </span>
-              </button>
-            </div>
-          );
-        })}
-      </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <section className="flex flex-col gap-2" aria-label="Todos los proveedores">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-muted-foreground">
+            Todos los proveedores ({catalog.suppliers.length})
+          </h3>
+          <div className="relative w-full sm:max-w-xs">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                pagination.setPage(1);
+              }}
+              placeholder="Buscar proveedor"
+              className="pl-8"
+            />
+          </div>
+        </div>
+        {all.length === 0 ? (
+          <p className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
+            No hay proveedores con ese nombre. Pide al administrador que lo registre.
+          </p>
+        ) : (
+          <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+            {pagination.rows.map((s) => {
+              const open = openSupplierIds.includes(s.id);
+              const schedule = formatDeliverySchedule(s.deliveryDays, null, null);
+              return (
+                <li key={s.id}>
+                  <button
+                    type="button"
+                    onClick={() => choose(s.id)}
+                    className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted"
+                  >
+                    <SupplierAvatar id={s.id} name={s.name} small />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate font-medium">{s.name}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {schedule ? `Reparte: ${schedule}` : "Sin días de reparto"}
+                      </span>
+                    </span>
+                    {open ? (
+                      <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">
+                        En curso
+                      </span>
+                    ) : (
+                      <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden />
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <DataTablePagination
+          {...pagination}
+          onPageChange={pagination.setPage}
+          itemLabel="proveedores"
+        />
+      </section>
     </div>
+  );
+}
+
+function SupplierAvatar({ id, name, small = false }: { id: number; name: string; small?: boolean }) {
+  return (
+    <span
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-xl font-heading font-semibold",
+        small ? "size-9" : "size-11 text-lg",
+        supplierTone(id).avatar,
+      )}
+      aria-hidden
+    >
+      {name.slice(0, 1).toUpperCase()}
+    </span>
   );
 }

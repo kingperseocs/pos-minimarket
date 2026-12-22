@@ -1,16 +1,14 @@
 "use client";
 
+import { displayLocationName } from "@/domain/services/location-display";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { countStock } from "@/actions/inventory";
 import { Button } from "@/components/ui/button";
+import { ClipboardCheckIcon } from "lucide-react";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   DialogTrigger,
   type DialogHandle,
 } from "@/components/ui/dialog";
@@ -23,18 +21,25 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { StockLot } from "@/domain/entities/inventory";
+import type { LocationKind, StockLot } from "@/domain/entities/inventory";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { cn } from "@/lib/utils";
-import { DraftControls, toastCleared } from "../form-dialog";
+import {
+  FORM_DIALOG_CONTENT,
+  FormDialogBody,
+  FormDialogFooter,
+  FormDialogHeader,
+  toastCleared,
+} from "../form-dialog";
 import {
   type LotLine,
   LotLinesField,
   lotLinesTotal,
   newLotLine,
 } from "./lot-lines-field";
+import { safeAction } from "@/lib/safe-action";
 
-export type LocationOption = { id: number; name: string };
+export type LocationOption = { id: number; name: string; kind?: LocationKind };
 
 export function StockCountDialog({
   productId,
@@ -124,7 +129,7 @@ export function StockCountDialog({
     e.preventDefault();
 
     startTransition(async () => {
-      const result = await countStock({
+      const result = await safeAction(() => countStock({
         productId,
         locationId,
         counted,
@@ -132,7 +137,7 @@ export function StockCountDialog({
         ...(tracksExpiry && {
           lots: lotLines.map(({ expiresAt, quantity }) => ({ expiresAt, quantity })),
         }),
-      });
+      }));
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -159,12 +164,12 @@ export function StockCountDialog({
       handle={handle}
     >
       {trigger && <DialogTrigger render={trigger} />}
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Contar stock</DialogTitle>
-          <DialogDescription>{productName}</DialogDescription>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      {/* Wide enough for the lots table; header and footer stay put and only
+          the body scrolls, so "Registrar conteo" is always in sight. */}
+      <DialogContent className={cn(FORM_DIALOG_CONTENT, tracksExpiry ? "sm:max-w-2xl" : "sm:max-w-md")}>
+        <FormDialogHeader icon={ClipboardCheckIcon} title="Contar stock" description={productName} />
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <FormDialogBody>
           <div className="flex flex-col gap-2">
             <Label htmlFor="location" required>Ubicación</Label>
             <Select
@@ -173,7 +178,7 @@ export function StockCountDialog({
                 setLocationId(v as number);
                 setLotLines(linesFor(v as number));
               }}
-              items={locations.map((l) => ({ value: l.id, label: l.name }))}
+              items={locations.map((l) => ({ value: l.id, label: displayLocationName(l.name) }))}
             >
               <SelectTrigger id="location" className="w-full">
                 <SelectValue />
@@ -181,7 +186,7 @@ export function StockCountDialog({
               <SelectContent>
                 {locations.map((l) => (
                   <SelectItem key={l.id} value={l.id}>
-                    {l.name}
+                    {displayLocationName(l.name)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -254,17 +259,16 @@ export function StockCountDialog({
             </div>
           )}
 
-          <DialogFooter>
-            <DraftControls
-              onClear={handleClear}
-              clearDisabled={isPending}
-              draftStatus={draft.status}
-              className="sm:mr-auto"
-            />
+          </FormDialogBody>
+          <FormDialogFooter
+            onClear={handleClear}
+            clearDisabled={isPending}
+            draftStatus={draft.status}
+          >
             <Button type="submit" disabled={isPending || !locationId}>
               {isPending ? "Guardando..." : "Registrar conteo"}
             </Button>
-          </DialogFooter>
+          </FormDialogFooter>
         </form>
       </DialogContent>
     </Dialog>

@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { WORKER_STATUS_LABELS } from "@/domain/entities/worker";
 import { formatSoles } from "@/lib/money";
+import { safeAction } from "@/lib/safe-action";
 
 const dateTimeFormat = new Intl.DateTimeFormat("es-PE", {
   dateStyle: "medium",
@@ -38,7 +39,7 @@ export function MyPointsView() {
     event.preventDefault();
     setError(null);
     startTransition(async () => {
-      const result = await getMyPoints({ dni, birthDate });
+      const result = await safeAction(() => getMyPoints({ dni, birthDate }));
       setBirthDate(null);
       setAttempt((n) => n + 1);
       if (result.ok) setStatement(result.data);
@@ -124,7 +125,7 @@ export function MyPointsView() {
             <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
             <p>
               ¿Ves una compra que <strong>no hiciste</strong>? Avisa al encargado de
-              la tienda: alguien podría estar usando tu DNI.
+              Corpac-Hco: alguien podría estar usando tu DNI.
             </p>
           </div>
 

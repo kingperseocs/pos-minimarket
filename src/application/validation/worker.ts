@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DNI_PATTERN } from "@/domain/entities/worker";
+import { DNI_PATTERN, isBadgePhotoKey } from "@/domain/entities/worker";
 import { ageOn } from "@/domain/services/birthday";
 import { storeDateKey } from "@/domain/value-objects/store-time";
 import { idSchema } from "./id";
@@ -39,7 +39,34 @@ export const workerRegisterSchema = z.object({
     .min(2, "Escribe la empresa donde trabaja")
     .max(80),
   birthDate: birthDateSchema,
+  // Required by the till; optional here only so registrations queued by
+  // older versions of the POS still go through.
+  badgePhotoKey: z.string().refine(isBadgePhotoKey, "Foto del fotocheck inválida").optional(),
   occurredAt: z.iso.datetime(),
+});
+
+const fullNameSchema = z
+  .string()
+  .trim()
+  .min(3, "Escribe el nombre completo")
+  .max(120)
+  .transform((value) => value.replace(/\s+/g, " ").toUpperCase());
+
+const companySchema = z
+  .string()
+  .trim()
+  .min(2, "Escribe la empresa donde trabaja")
+  .max(80);
+
+// The admin corrects a worker's data.
+export const workerUpdateSchema = z.object({
+  workerId: idSchema,
+  dni: dniSchema,
+  fullName: fullNameSchema,
+  company: companySchema,
+  birthDate: birthDateSchema,
+  // Omitted: the photo stays as it is.
+  badgePhotoKey: z.string().refine(isBadgePhotoKey, "Foto del fotocheck inválida").optional(),
 });
 
 export const workerBirthDateSchema = z.object({

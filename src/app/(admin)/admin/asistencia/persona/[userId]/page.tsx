@@ -10,17 +10,18 @@ import {
   StatusLegend,
 } from "@/components/admin/attendance/day-status";
 import { PageHeader } from "@/components/admin/page-header";
+import { Duration } from "@/components/duration";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { USER_ROLE_LABELS } from "@/domain/entities/user";
 import {
   DAY_STATUS_LABELS,
-  formatMinutes,
   monthGrid,
   monthRange,
   WEEK_ORDER,
   WEEKDAY_SHORT,
 } from "@/domain/services/attendance";
+import { formatDuration } from "@/domain/services/duration";
 import { STORE_TIME_ZONE, storeDateKey } from "@/domain/value-objects/store-time";
 import { attendanceDeps } from "@/infrastructure/deps";
 import { cn } from "@/lib/utils";
@@ -97,18 +98,22 @@ export default async function PersonMonthPage({
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        {[
-          ["Horas trabajadas", formatMinutes(totals.workedMinutes)],
+        {([
+          ["Horas trabajadas", <Duration key="worked" minutes={totals.workedMinutes} />],
           ["Días trabajados", String(totals.daysWorked)],
           [
             "Tardanzas",
-            totals.lateCount > 0
-              ? `${totals.lateCount} (${formatMinutes(totals.lateMinutes)})`
-              : "0",
+            totals.lateCount > 0 ? (
+              <span key="late">
+                {totals.lateCount} (<Duration minutes={totals.lateMinutes} />)
+              </span>
+            ) : (
+              "0"
+            ),
           ],
           ["Faltas", String(totals.absences)],
           ["Sin salida", String(totals.missingClockOut)],
-        ].map(([label, value]) => (
+        ] satisfies [string, React.ReactNode][]).map(([label, value]) => (
           <Card key={label} size="sm">
             <CardHeader>
               <CardDescription>{label}</CardDescription>
@@ -173,7 +178,7 @@ export default async function PersonMonthPage({
                     key={dateKey}
                     href={`/admin/asistencia/jornada/${first.id}`}
                     className={cn(className, "transition hover:ring-2 hover:ring-primary")}
-                    title={`${DAY_STATUS_LABELS[day.status]}${day.lateMinutes ? ` · ${day.lateMinutes} min tarde` : ""}`}
+                    title={`${DAY_STATUS_LABELS[day.status]}${day.lateMinutes ? ` · ${formatDuration(day.lateMinutes)} tarde` : ""}`}
                   >
                     {content}
                   </Link>

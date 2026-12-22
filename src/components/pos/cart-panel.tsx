@@ -3,8 +3,9 @@
 import {
   BadgePercentIcon,
   CakeIcon,
+  CheckIcon,
+  ChevronDownIcon,
   MinusIcon,
-  PercentIcon,
   PlusIcon,
   ShoppingBasketIcon,
   SparklesIcon,
@@ -14,7 +15,16 @@ import {
 import { PointsInfo, type PointsRules } from "@/components/points-info";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { PaymentType } from "@/domain/entities/sale";
+import { MAX_LINE_QUANTITY } from "@/hooks/use-cart";
+import { useState } from "react";
 import type { LinePricing, SalePricing } from "@/domain/services/sale-pricing";
 import { formatSoles } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -36,6 +46,8 @@ export function CartPanel({
   onPaymentTypeChange,
   onIncrease,
   onDecrease,
+  onSetQuantity,
+  maxQuantityOf,
   onRemove,
   onCheckout,
   gift,
@@ -43,7 +55,8 @@ export function CartPanel({
   promoOptions,
   promo,
   onSelectPromo,
-  discountUnits,
+  onLinePromo,
+  tickets,
   discountBlocked,
   points,
   onRedeem,
@@ -62,6 +75,10 @@ export function CartPanel({
   onPaymentTypeChange: (paymentType: PaymentType) => void;
   onIncrease: (productId: number) => void;
   onDecrease: (productId: number) => void;
+  // Quantity typed in the line's box (clamped to 1–100 there).
+  onSetQuantity: (productId: number, quantity: number) => void;
+  // Units on the shop floor per product: the + stops there.
+  maxQuantityOf: ReadonlyMap<number, number>;
   onRemove: (productId: number) => void;
   onCheckout: () => void;
   // Set on the worker's birthday while this year's gift is unused: products
@@ -73,8 +90,11 @@ export function CartPanel({
   promoOptions: PromoOption[];
   promo: PromoOption | null;
   onSelectPromo: (promo: PromoOption | null) => void;
-  // Units of the purchase the percentage reaches (policy).
-  discountUnits: number;
+  // Another percentage for one discounted product (null: the sale's).
+  onLinePromo: (productId: number, promoId: number | null) => void;
+  // The worker's discount tickets once a percentage is chosen: how many,
+  // how many are on a product, and tapping a square to move one.
+  tickets: { total: number; used: number; onToggle: (productId: number, add: boolean) => void } | null;
   // The worker used up today's discounted purchases.
   discountBlocked: boolean;
   // The identified worker's points: balance (minus redemptions waiting to
@@ -124,7 +144,29 @@ export function CartPanel({
             >
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{item.name}</p>
-                <LinePrice item={item} line={line} />
+                {line && tickets && pricing.promo && (
+                  <DiscountSquares
+                    name={item.name}
+                    paid={item.quantity - (line.isGift ? 1 : 0)}
+                    discounted={line.discountedQuantity}
+                    percent={line.percent || pricing.promo.percent}
+                    onToggle={(add) => tickets.onToggle(item.productId, add)}
+                  />
+                )}
+                <LinePrice
+                  item={item}
+                  line={line}
+                  discount={
+                    line && line.discountedQuantity > 0 && pricing.promo
+                      ? {
+                          options: promoOptions,
+                          sale: pricing.promo,
+                          onPick: (promoId) =>
+                            onLinePromo(item.productId, promoId === pricing.promo?.id ? null : promoId),
+                        }
+                      : null
+                  }
+                />
               </div>
               <div className="flex items-center gap-1">
                 <Button
@@ -135,13 +177,24 @@ export function CartPanel({
                 >
                   <MinusIcon />
                 </Button>
-                <span className="w-6 text-center text-sm font-medium tabular-nums">
-                  {item.quantity}
-                </span>
+                <QuantityInput
+                  key={item.quantity}
+                  name={item.name}
+                  value={item.quantity}
+                  onCommit={(quantity) => onSetQuantity(item.productId, quantity)}
+                />
                 <Button
                   size="icon-sm"
                   variant="outline"
                   aria-label={`Agregar una unidad de ${item.name}`}
+                  title={
+                    item.quantity >= (maxQuantityOf.get(item.productId) ?? MAX_LINE_QUANTITY)
+                      ? "No hay más en Corpac-Hco"
+                      : undefined
+                  }
+                  disabled={
+                    item.quantity >= Math.min(MAX_LINE_QUANTITY, maxQuantityOf.get(item.productId) ?? MAX_LINE_QUANTITY)
+                  }
                   onClick={() => onIncrease(item.productId)}
                 >
                   <PlusIcon />
@@ -184,71 +237,32 @@ export function CartPanel({
 
       <div className="mt-3 space-y-4 border-t pt-4">
         {worker ? (
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
-            <div className="flex items-start gap-2">
-              <BadgePercentIcon
-                className="mt-0.5 size-5 shrink-0 text-emerald-600"
-                aria-hidden
-              />
-              <div className="min-w-0 flex-1 leading-tight">
-                <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                  Trabajador del aeropuerto
-                </p>
-                <p className="truncate font-semibold">{worker.fullName}</p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {worker.company}
-                </p>
-              </div>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label="Quitar trabajador de esta venta"
-                onClick={onRemoveWorker}
-              >
-                <XIcon />
-              </Button>
-            </div>
-            <WorkerDiscountPicker
-              options={promoOptions}
-              selected={promo}
-              onSelect={onSelectPromo}
-              units={discountUnits}
-              disabled={discountBlocked || items.length === 0}
-            />
-            {gift && !giftChosen && (
-              <p className="mt-2 flex items-center gap-1.5 rounded-lg bg-brand-orange/15 px-2 py-1.5 text-xs text-brand-orange">
-                <CakeIcon className="size-3.5 shrink-0" aria-hidden />
-                ¡Cumpleaños! Toca 🎂 en un producto de hasta {formatSoles(gift.maxAmount)} para regalárselo.
-              </p>
-            )}
-            {workerNotice && (
-              <p className="mt-2 rounded-lg bg-amber-500/15 px-2 py-1.5 text-xs text-amber-800 dark:text-amber-300">
-                {workerNotice}
-              </p>
-            )}
-            {points && (
-              <WorkerPoints
-                points={points}
-                redeemed={pricing.redeemTotal > 0}
-                disabled={items.length === 0}
-                onRedeem={onRedeem}
-                onCancel={onCancelRedeem}
-              />
-            )}
-          </div>
+          <WorkerStrip
+            worker={worker}
+            onRemove={onRemoveWorker}
+            options={promoOptions}
+            promo={promo}
+            onSelectPromo={onSelectPromo}
+            discountBlocked={discountBlocked}
+            empty={items.length === 0}
+            tickets={tickets}
+            belowMinimum={pricing.belowMinimum}
+            notice={workerNotice}
+            gift={gift && !giftChosen ? gift : null}
+            points={points}
+            redeemed={pricing.redeemTotal > 0}
+            onRedeem={onRedeem}
+            onCancelRedeem={onCancelRedeem}
+          />
         ) : (
           <Button
             variant="outline"
-            className="h-11 w-full justify-start gap-2 border-dashed"
+            className="h-9 w-full justify-start gap-2 border-dashed"
             onClick={onAddWorker}
           >
-            <BadgePercentIcon className="size-5 text-emerald-600" />
-            <span className="flex flex-col items-start leading-tight">
-              <span className="font-medium">Descuento Trabajador</span>
-              <span className="text-xs text-muted-foreground">
-                Escribe su DNI (fotocheck)
-              </span>
-            </span>
+            <BadgePercentIcon className="size-4 text-emerald-600" />
+            <span className="font-medium">Descuento Trabajador</span>
+            <span className="truncate text-xs text-muted-foreground">· escribe su DNI</span>
           </Button>
         )}
 
@@ -274,11 +288,7 @@ export function CartPanel({
           {pricing.discountTotal > 0 && (
             <div className="flex justify-between text-sm font-medium text-emerald-700 dark:text-emerald-400">
               <span>
-                {pricing.promo
-                  ? `Descuento trabajador ${pricing.promo.percent}%${
-                      pricing.unitsCapped ? ` (${discountUnits} unid.)` : ""
-                    }`
-                  : "Descuento trabajador"}
+                {discountLabel(pricing)}
               </span>
               <span className="tabular-nums">
                 −{formatSoles(pricing.discountTotal)}
@@ -341,69 +351,20 @@ export function CartPanel({
   );
 }
 
-// The worker's points balance with the "i" explaining the rules, and the
-// button to spend them on this sale (whole soles, as many as they cover).
-function WorkerPoints({
-  points,
-  redeemed,
-  disabled,
-  onRedeem,
-  onCancel,
-}: {
-  points: NonNullable<React.ComponentProps<typeof CartPanel>["points"]>;
-  redeemed: boolean;
-  disabled: boolean;
-  onRedeem: () => void;
-  onCancel: () => void;
-}) {
-  const canRedeem = points.rules.redeemPointsPerSol > 0;
-  const underMinimum = canRedeem && points.balance < points.rules.minRedeemPoints;
-
-  return (
-    <div className="mt-3 space-y-1.5">
-      <div className="flex items-center gap-1 text-xs">
-        <SparklesIcon className="size-3.5 text-brand-orange" aria-hidden />
-        <span className="text-muted-foreground">Puntos:</span>
-        <strong className="tabular-nums">{Math.max(0, points.balance)}</strong>
-        <span className="ml-1">
-          <PointsInfo rules={points.rules} side="top" />
-        </span>
-      </div>
-      {redeemed ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="w-full bg-background"
-          onClick={onCancel}
-        >
-          <XIcon data-icon="inline-start" />
-          No usar puntos
-        </Button>
-      ) : points.redeemableSoles > 0 ? (
-        <Button
-          type="button"
-          size="sm"
-          className="w-full bg-brand-orange text-white hover:bg-brand-orange/90"
-          disabled={disabled}
-          onClick={onRedeem}
-        >
-          <SparklesIcon data-icon="inline-start" />
-          Usar puntos · −{formatSoles(points.redeemableSoles)}
-        </Button>
-      ) : underMinimum ? (
-        <p className="text-xs text-muted-foreground">
-          Podrá canjear desde {points.rules.minRedeemPoints} puntos.
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
 // What the line costs, spelled out: "S/ 5.00 → S/ 4.00 c/u" when every unit
 // has the discount, or "3 × S/ 4.00 + 2 × S/ 5.00" past the per-purchase
 // limit. The gift unit shows apart.
-function LinePrice({ item, line }: { item: CartItem; line: LinePricing | undefined }) {
+function LinePrice({
+  item,
+  line,
+  discount,
+}: {
+  item: CartItem;
+  line: LinePricing | undefined;
+  // Set only on a line that took the worker's discount: its percentage can
+  // be switched to another of the admin's options.
+  discount: { options: PromoOption[]; sale: { id: number; percent: number }; onPick: (promoId: number) => void } | null;
+}) {
   if (!line) return null;
   const paid = item.quantity - (line.isGift ? 1 : 0);
   const discounted = line.discountedQuantity;
@@ -436,84 +397,324 @@ function LinePrice({ item, line }: { item: CartItem; line: LinePricing | undefin
       ) : paid > 0 ? (
         <span className="text-muted-foreground">{formatSoles(item.unitPrice)} c/u</span>
       ) : null}
+      {discount && <LinePercent line={line} {...discount} />}
     </p>
   );
 }
 
-// The percentages the admin set up in Descuentos, as big touch targets. Tap
-// one to apply it, tap it again to remove it.
-function WorkerDiscountPicker({
+// The line's percentage as a small chip: green with the sale's, amber when
+// the cashier picked another one for this product (it is audited). Tapping
+// it lists the admin's options.
+function LinePercent({
+  line,
   options,
-  selected,
-  onSelect,
-  units,
-  disabled,
+  sale,
+  onPick,
 }: {
+  line: LinePricing;
   options: PromoOption[];
-  selected: PromoOption | null;
-  onSelect: (promo: PromoOption | null) => void;
-  units: number;
-  disabled: boolean;
+  sale: { id: number; percent: number };
+  onPick: (promoId: number) => void;
 }) {
-  if (options.length === 0) {
-    return (
-      <p className="mt-3 rounded-lg border border-dashed px-2 py-1.5 text-xs text-muted-foreground">
-        No hay descuentos configurados. Pide al administrador que cree uno en
-        Descuentos.
-      </p>
-    );
+  const changed = line.promoId !== null && line.promoId !== sale.id;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={`Descuento de este producto: ${line.percent}%. Cambiar`}
+        className={cn(
+          "ml-1.5 inline-flex h-5 items-center gap-0.5 rounded-full px-1.5 align-middle text-[11px] font-semibold tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+          changed
+            ? "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
+            : "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300",
+        )}
+      >
+        −{line.percent}%
+        <ChevronDownIcon className="size-3" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-52">
+        <div className="px-2 py-1.5 text-xs text-muted-foreground">Descuento para este producto</div>
+        {options.map((option) => (
+          <DropdownMenuItem key={option.id} onClick={() => onPick(option.id)}>
+            <span className="w-10 font-semibold tabular-nums">{option.percent}%</span>
+            <span className="flex-1 truncate text-muted-foreground">{option.name}</span>
+            {option.id === (line.promoId ?? sale.id) && <CheckIcon className="size-4" aria-hidden />}
+          </DropdownMenuItem>
+        ))}
+        {changed && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => onPick(sale.id)}>
+              Volver a {sale.percent}% (el de la venta)
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+// "Descuento trabajador 30%", or "(30% y 20%)" when a product took another.
+function discountLabel(pricing: SalePricing) {
+  const percents = [...new Set(pricing.lines.filter((l) => l.percent > 0).map((l) => l.percent))].sort(
+    (a, b) => b - a,
+  );
+  if (percents.length === 0) return "Descuento trabajador";
+  if (percents.length === 1) return `Descuento trabajador ${percents[0]}%`;
+  return `Descuento trabajador (${percents.slice(0, -1).join("%, ")}% y ${percents.at(-1)}%)`;
+}
+
+// The line's units, typed instead of tapping + / − many times (an empanada
+// and 4 cookies). Commits on Enter or when leaving the box; an empty or
+// invalid entry goes back to the current quantity, and it never passes 100.
+function QuantityInput({
+  name,
+  value,
+  onCommit,
+}: {
+  name: string;
+  value: number;
+  onCommit: (quantity: number) => void;
+}) {
+  const [draft, setDraft] = useState(String(value));
+
+  function commit() {
+    const typed = Number.parseInt(draft, 10);
+    if (!Number.isFinite(typed) || typed < 1) {
+      setDraft(String(value));
+      return;
+    }
+    const quantity = Math.min(typed, MAX_LINE_QUANTITY);
+    setDraft(String(quantity));
+    if (quantity !== value) onCommit(quantity);
   }
 
   return (
-    <div className="mt-3 space-y-1.5">
-      <p className="flex items-center gap-1 text-xs font-medium text-emerald-800 dark:text-emerald-300">
-        <PercentIcon className="size-3.5" aria-hidden />
-        Elige el descuento
-        {units > 0 && (
-          <span className="font-normal text-muted-foreground">
-            · primeras {units} unid.
+    <input
+      type="number"
+      inputMode="numeric"
+      min={1}
+      max={MAX_LINE_QUANTITY}
+      aria-label={`Cantidad de ${name}`}
+      value={draft}
+      onChange={(event) => setDraft(event.target.value.replace(/\D/g, "").slice(0, 3))}
+      onFocus={(event) => event.target.select()}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+        if (event.key === "Escape") {
+          setDraft(String(value));
+          event.currentTarget.blur();
+        }
+      }}
+      className="h-7 w-11 rounded-md border border-input bg-background text-center text-sm font-medium tabular-nums outline-none [appearance:textfield] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+    />
+  );
+}
+
+// One square per unit of the line: green with the % = with discount, white
+// = full price. Tap to put it on or take it off. Past 10 units, a small
+// − n + instead.
+function DiscountSquares({
+  name,
+  paid,
+  discounted,
+  percent,
+  onToggle,
+}: {
+  name: string;
+  paid: number;
+  discounted: number;
+  percent: number;
+  onToggle: (add: boolean) => void;
+}) {
+  if (paid <= 0) return null;
+  if (paid > 10) {
+    return (
+      <div className="my-1 flex items-center gap-1 text-[11px]">
+        <span className="text-muted-foreground">Con descuento:</span>
+        <button
+          type="button"
+          aria-label={`Quitar el descuento a una unidad de ${name}`}
+          disabled={discounted === 0}
+          onClick={() => onToggle(false)}
+          className="size-5 rounded border text-xs disabled:opacity-40"
+        >
+          −
+        </button>
+        <span className="w-4 text-center font-semibold tabular-nums">{discounted}</span>
+        <button
+          type="button"
+          aria-label={`Poner el descuento a una unidad de ${name}`}
+          disabled={discounted >= paid}
+          onClick={() => onToggle(true)}
+          className="size-5 rounded border text-xs disabled:opacity-40"
+        >
+          +
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div role="group" aria-label={`Unidades de ${name} con descuento`} className="my-1 flex flex-wrap gap-1">
+      {Array.from({ length: paid }, (_, unit) => {
+        const on = unit < discounted;
+        return (
+          <button
+            key={unit}
+            type="button"
+            aria-pressed={on}
+            aria-label={`${on ? "Quitar" : "Poner"} el descuento a la unidad ${unit + 1} de ${name}`}
+            onClick={() => onToggle(!on)}
+            className={cn(
+              "flex h-[18px] min-w-[18px] items-center justify-center rounded px-0.5 text-[9px] font-bold tabular-nums transition-colors",
+              on
+                ? "bg-emerald-500 text-white hover:bg-emerald-600"
+                : "border border-dashed border-muted-foreground/40 bg-background text-transparent hover:border-emerald-500",
+            )}
+          >
+            {on ? `${percent}%` : "·"}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// The identified worker in two short lines, so the basket keeps its room:
+// name, points (and "usar" when they can pay with them) and ✕; then the
+// percentage as a small menu and how the discount stands in a few words.
+// Notices (daily limit, birthday) show only when they apply.
+function WorkerStrip({
+  worker,
+  onRemove,
+  options,
+  promo,
+  onSelectPromo,
+  discountBlocked,
+  empty,
+  tickets,
+  belowMinimum,
+  notice,
+  gift,
+  points,
+  redeemed,
+  onRedeem,
+  onCancelRedeem,
+}: {
+  worker: AppliedWorker;
+  onRemove: () => void;
+  options: PromoOption[];
+  promo: PromoOption | null;
+  onSelectPromo: (promo: PromoOption | null) => void;
+  discountBlocked: boolean;
+  empty: boolean;
+  tickets: { total: number; used: number } | null;
+  belowMinimum: { have: number; need: number } | null;
+  notice: string | null;
+  gift: { maxAmount: number } | null;
+  points: NonNullable<React.ComponentProps<typeof CartPanel>["points"]> | null;
+  redeemed: boolean;
+  onRedeem: () => void;
+  onCancelRedeem: () => void;
+}) {
+  const status = discountBlocked
+    ? null
+    : belowMinimum
+      ? `🎟️ lleva ${belowMinimum.have} de ${belowMinimum.need} · ${
+          belowMinimum.need - belowMinimum.have === 1 ? "falta 1" : `faltan ${belowMinimum.need - belowMinimum.have}`
+        }`
+      : tickets && tickets.used > 0
+        ? `🎟️ ${tickets.used} de ${tickets.total} en uso`
+        : null;
+
+  return (
+    <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-2 text-sm">
+      <div className="flex items-center gap-2">
+        <BadgePercentIcon className="size-4 shrink-0 text-emerald-600" aria-hidden />
+        <p className="min-w-0 flex-1 truncate font-semibold" title={`${worker.fullName} · ${worker.company}`}>
+          {worker.fullName}
+        </p>
+        {points && (
+          <span className="flex shrink-0 items-center gap-1 text-xs">
+            <SparklesIcon className="size-3.5 text-brand-orange" aria-hidden />
+            <strong className="tabular-nums">{Math.max(0, points.balance)}</strong> pts
+            <PointsInfo rules={points.rules} side="top" />
           </span>
         )}
-      </p>
-      <div
-        role="group"
-        aria-label="Descuento para el trabajador"
-        className="grid grid-cols-3 gap-1.5 sm:grid-cols-4"
-      >
-        {options.map((option) => {
-          const active = selected?.id === option.id;
-          return (
-            <Button
-              key={option.id}
-              type="button"
-              variant={active ? "default" : "outline"}
-              aria-pressed={active}
-              aria-label={`${active ? "Quitar" : "Aplicar"} ${option.name}, ${option.percent}%`}
-              title={option.name}
-              disabled={disabled && !active}
-              onClick={() => onSelect(active ? null : option)}
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          aria-label="Quitar trabajador de esta venta"
+          onClick={onRemove}
+        >
+          <XIcon />
+        </Button>
+      </div>
+
+      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 pl-6 text-xs">
+        {options.length === 0 ? (
+          <span className="text-muted-foreground">Sin descuentos configurados</span>
+        ) : (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              disabled={discountBlocked || empty}
+              aria-label={promo ? `Descuento ${promo.percent}%. Cambiar` : "Elegir descuento"}
               className={cn(
-                "h-auto min-h-11 flex-col gap-0 px-1 py-1.5 leading-tight",
-                active
-                  ? "bg-emerald-600 text-white ring-2 ring-emerald-600/30 hover:bg-emerald-600/90"
-                  : "bg-background",
+                "inline-flex h-6 items-center gap-0.5 rounded-full px-2 font-semibold tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
+                promo
+                  ? "bg-emerald-600 text-white"
+                  : "border border-dashed border-emerald-600/60 text-emerald-700 dark:text-emerald-300",
               )}
             >
-              <span className="text-base font-semibold tabular-nums">
-                {option.percent}%
-              </span>
-              <span
-                className={cn(
-                  "w-full truncate text-[10px] font-normal",
-                  active ? "text-white/85" : "text-muted-foreground",
-                )}
-              >
-                {option.name}
-              </span>
-            </Button>
-          );
-        })}
+              {promo ? `${promo.percent}%` : "Elegir %"}
+              <ChevronDownIcon className="size-3" aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="min-w-52">
+              <div className="px-2 py-1.5 text-xs text-muted-foreground">Descuento para el trabajador</div>
+              {options.map((option) => (
+                <DropdownMenuItem key={option.id} onClick={() => onSelectPromo(option)}>
+                  <span className="w-10 font-semibold tabular-nums">{option.percent}%</span>
+                  <span className="flex-1 truncate text-muted-foreground">{option.name}</span>
+                  {option.id === promo?.id && <CheckIcon className="size-4" aria-hidden />}
+                </DropdownMenuItem>
+              ))}
+              {promo && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => onSelectPromo(null)}>Sin descuento</DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        {status && <span className="text-muted-foreground">{status}</span>}
+        {points &&
+          (redeemed ? (
+            <button type="button" onClick={onCancelRedeem} className="ml-auto font-medium text-brand-orange underline-offset-2 hover:underline">
+              no usar puntos
+            </button>
+          ) : points.redeemableSoles > 0 ? (
+            <button
+              type="button"
+              disabled={empty}
+              onClick={onRedeem}
+              className="ml-auto font-medium text-brand-orange underline-offset-2 hover:underline disabled:opacity-50"
+            >
+              usar −{formatSoles(points.redeemableSoles)}
+            </button>
+          ) : null)}
       </div>
+
+      {(notice || gift) && (
+        <p className="mt-1 pl-6 text-xs">
+          {notice && <span className="text-amber-800 dark:text-amber-300">{notice}</span>}
+          {gift && (
+            <span className="text-brand-orange">
+              {notice ? " · " : ""}🎂 Cumpleaños: toca 🎂 en un producto de hasta {formatSoles(gift.maxAmount)}
+            </span>
+          )}
+        </p>
+      )}
     </div>
   );
 }

@@ -2,8 +2,12 @@ import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { GoalHeaderWidget } from "@/components/goals/goal-header-widget";
 import { AdminSidebar } from "@/components/layout/admin-sidebar";
+import { AdminMobileTitle, AdminTabBar } from "@/components/layout/admin-tab-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AppFooter } from "@/components/layout/app-footer";
+import { LiveRefresh } from "@/components/layout/live-refresh";
+import { INVENTORY_TOPIC } from "@/lib/realtime-topics";
+import { HeaderUserMenu } from "@/components/layout/header-user-menu";
 import { Separator } from "@/components/ui/separator";
 import {
   SidebarInset,
@@ -28,27 +32,31 @@ export default async function AdminLayout({
   return (
     <TooltipProvider>
       <SidebarProvider defaultOpen={defaultOpen}>
-        <AdminSidebar userName={user.name ?? "Administrador"} />
+        <AdminSidebar />
         <SidebarInset>
           <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
-            <SidebarTrigger className="-ml-1" />
+            {/* On a phone the sections are in the bottom bar, not behind a menu. */}
+            <AdminMobileTitle />
+            <SidebarTrigger className="-ml-1 hidden md:inline-flex" />
             <Separator
               orientation="vertical"
-              className="mr-2 data-[orientation=vertical]:h-4"
+              className="mr-2 hidden data-[orientation=vertical]:h-4 md:block"
             />
-            <span className="truncate text-sm text-muted-foreground">
-              <span className="hidden sm:inline">Panel de administración</span>
-              <span className="sm:hidden">Admin</span>
-            </span>
-            {/* Monthly sales goal, visible from every admin page. */}
-            <div className="ml-auto flex min-w-0 items-center">
+            {/* Monthly sales goal, centered and visible from every admin page. */}
+            <div className="flex min-w-0 flex-1 items-center justify-end md:justify-center">
               <Suspense fallback={<Skeleton className="h-9 w-20 rounded-full md:w-48 lg:w-72" />}>
                 <GoalHeaderWidget />
               </Suspense>
             </div>
+            <HeaderUserMenu userName={user.name ?? "Administrador"} />
           </header>
           <div className="flex-1 p-4 md:p-6">{children}</div>
-          <AppFooter />
+          {/* Refreshes the screen the moment a transfer or request changes. */}
+          <LiveRefresh />
+          {/* …and the moment stock or the catalog changes on another device. */}
+          <LiveRefresh topic={INVENTORY_TOPIC} />
+          <AppFooter className="hidden md:flex" />
+          <AdminTabBar userName={user.name ?? "Administrador"} />
         </SidebarInset>
       </SidebarProvider>
     </TooltipProvider>

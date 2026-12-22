@@ -18,7 +18,7 @@ export async function getDailyCountUseCase(
   repo: DailyCountRepository,
   locationId: number,
   now = new Date(),
-): Promise<DailyCountProduct[]> {
+): Promise<{ suggested: DailyCountProduct[]; others: DailyCountProduct[] }> {
   const todayKey = storeDateKey(now);
   const rows = await repo.listCandidates(locationId, todayKey);
   const suggestions = suggestDailyCount(
@@ -26,17 +26,25 @@ export async function getDailyCountUseCase(
     todayKey,
     PRODUCTS_PER_DAY,
   );
-  return suggestions.map((s) => {
-    const row = rows.find((r) => r.candidate.productId === s.productId)!;
-    return {
-      productId: s.productId,
-      productName: row.productName,
-      categoryName: row.categoryName,
-      tracksExpiry: row.tracksExpiry,
-      lotDates: row.lotDates,
-      reasons: s.reasons,
-    };
+  const toProduct = (row: (typeof rows)[number], reasons: DailyCountProduct["reasons"]) => ({
+    productId: row.candidate.productId,
+    productName: row.productName,
+    categoryName: row.categoryName,
+    tracksExpiry: row.tracksExpiry,
+    lotDates: row.lotDates,
+    reasons,
   });
+  const suggested = suggestions.map((s) =>
+    toProduct(rows.find((r) => r.candidate.productId === s.productId)!, s.reasons),
+  );
+  // Everything else at this location: whoever counts may add any of them
+  // ("Agregado por ti") when they notice something off.
+  const picked = new Set(suggested.map((p) => p.productId));
+  const others = rows
+    .filter((row) => !picked.has(row.candidate.productId))
+    .map((row) => toProduct(row, []))
+    .sort((a, b) => a.productName.localeCompare(b.productName, "es"));
+  return { suggested, others };
 }
 
 export async function submitDailyCountUseCase(

@@ -1,4 +1,4 @@
-import { ChartColumnIcon, FlaskConicalIcon, XIcon } from "lucide-react";
+import { BanknoteIcon, ChartColumnIcon, FlaskConicalIcon, ReceiptIcon, ShoppingBagIcon, TrendingUpIcon } from "lucide-react";
 import Link from "next/link";
 import type { SalesAnalyticsReport } from "@/application/use-cases/dashboard/sales-analytics";
 import { EmptyState } from "@/components/empty-state";
@@ -9,13 +9,12 @@ import {
   ANALYTICS_PERIODS,
   type AnalyticsPeriod,
 } from "@/domain/entities/sales-analytics";
-import { formatHourRange, percentOf } from "@/domain/services/sales-insights";
+import { averageTicket, formatHourRange, percentOf } from "@/domain/services/sales-insights";
 import { formatSoles } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { ChartCard, DataTableView, LegendItem } from "./chart-card";
-import { Headline, KpiTile } from "./headline";
+import { KpiTile } from "./headline";
 import { HourlyChart } from "./hourly-chart";
-import { InsightList } from "./insights";
 import { PaymentSplit } from "./payment-split";
 import { RankedBars } from "./ranked-bars";
 import { TrendChart } from "./trend-chart";
@@ -71,43 +70,19 @@ export function SalesAnalyticsSection({
 
   return (
     <section id="analisis" className="flex scroll-mt-20 flex-col gap-4">
-      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-        <div>
-          <h2 className="flex items-center gap-2 font-heading text-lg font-semibold">
-            <ChartColumnIcon className="size-5 text-primary" aria-hidden />
-            Análisis de ventas
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Cómo va tu tienda, explicado en palabras. Siempre comparamos con el periodo anterior.
-          </p>
-        </div>
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <h2 className="flex items-center gap-2 font-heading text-lg font-semibold">
+          <ChartColumnIcon className="size-5 text-primary" aria-hidden />
+          Análisis de ventas
+        </h2>
         <PeriodFilter current={report.period} demo={demo} />
       </div>
-
-      {demo && (
-        <div className="flex flex-col gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm sm:flex-row sm:items-center">
-          <FlaskConicalIcon className="size-5 shrink-0 text-amber-600" aria-hidden />
-          <p className="flex-1">
-            <strong>Estás viendo datos de ejemplo.</strong> Son ventas inventadas para que
-            veas cómo se verá esta sección. No son de tu tienda.
-          </p>
-          <Button
-            size="sm"
-            variant="outline"
-            nativeButton={false}
-            render={<Link href={`/admin?periodo=${report.period}#analisis`} scroll={false} />}
-          >
-            <XIcon data-icon="inline-start" />
-            Salir del ejemplo
-          </Button>
-        </div>
-      )}
 
       {report.isEmpty && !demo ? (
         <EmptyState
           icon={ChartColumnIcon}
           title={`Sin ventas en «${periodName}»`}
-          description={`Tampoco hubo ventas antes (${report.previousLabel}). Prueba otro periodo arriba. Cuando haya ventas verás aquí si tu tienda vende más o menos, tus horas fuertes y tus productos estrella, explicado en frases simples.`}
+          description={`Tampoco hubo ventas antes (${report.previousLabel}). Prueba otro periodo arriba. Cuando haya ventas verás aquí si Corpac-Hco vende más o menos, tus horas fuertes y tus productos estrella, explicado en frases simples.`}
           action={
             <Button
               variant="outline"
@@ -121,40 +96,58 @@ export function SalesAnalyticsSection({
         />
       ) : (
         <>
-          <Headline report={report} />
-
           <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
             <KpiTile
               label="Ventas"
+              icon={BanknoteIcon}
+              tone="emerald"
               value={formatSoles(report.current.revenue)}
               change={report.changes.revenue}
-              hint={`Frente a ${report.previousLabel}`}
+              about="Todo lo que cobraste en caja en este periodo, sumando efectivo, Yape y tarjeta."
+              previousValue={report.previous.orders > 0 ? formatSoles(report.previous.revenue) : null}
+              previousLabel={report.previousLabel}
             />
             <KpiTile
               label="Compras atendidas"
+              icon={ShoppingBagIcon}
+              tone="sky"
               value={String(report.current.orders)}
               change={report.changes.orders}
-              hint="Cuántas veces cobraste"
+              about="Cuántas veces cobraste: cada cliente que pasó por caja cuenta como una compra, lleve uno o diez productos."
+              previousValue={report.previous.orders > 0 ? String(report.previous.orders) : null}
+              previousLabel={report.previousLabel}
             />
             <KpiTile
               label="Gasto promedio por cliente"
+              icon={ReceiptIcon}
+              tone="violet"
               value={formatSoles(report.averageTicket)}
               change={report.changes.averageTicket}
-              hint="Lo que deja cada compra"
+              about="Cuánto gasta en promedio cada cliente: las ventas divididas entre las compras atendidas."
+              previousValue={
+                report.previous.orders > 0 ? formatSoles(averageTicket(report.previous)) : null
+              }
+              previousLabel={report.previousLabel}
             />
             <KpiTile
               label="Ganancia aproximada"
+              icon={TrendingUpIcon}
+              tone="amber"
               value={report.current.profit === null ? "—" : formatSoles(report.current.profit)}
               change={report.changes.profit}
-              hint={
+              about={
                 report.current.profit === null
-                  ? "Registra el precio de compra de tus productos para verla"
-                  : "Ventas menos lo que te costó la mercadería"
+                  ? "Lo que te queda después de pagar la mercadería. Para calcularla, registra el precio de compra de tus productos."
+                  : "Lo que te queda: las ventas menos lo que te costó la mercadería vendida (sin contar alquiler ni sueldos)."
               }
+              previousValue={
+                report.previous.profit !== null && report.previous.orders > 0
+                  ? formatSoles(report.previous.profit)
+                  : null
+              }
+              previousLabel={report.previousLabel}
             />
           </div>
-
-          <InsightList insights={report.insights} />
 
           <ChartCard
             title={report.period === "today" ? "¿Cómo van las ventas de hoy?" : "¿Cómo van tus ventas día a día?"}
@@ -163,6 +156,15 @@ export function SalesAnalyticsSection({
                 ? ` El tramo punteado es ${report.trend.unit === "hour" ? "la hora actual" : "hoy"}, que aún no termina.`
                 : ""
             }`}
+            about={
+              <>
+                <p>
+                  Cada punto es lo que cobraste {report.trend.unit === "hour" ? "en esa hora" : "ese día"}.
+                  La línea azul es «{periodName}» y la gris es {report.previousLabel}, para que compares.
+                </p>
+                <p>El tramo punteado es {report.trend.unit === "hour" ? "la hora" : "el día"} en curso: todavía puede subir.</p>
+              </>
+            }
             legend={
               <div className="flex flex-wrap gap-x-4 gap-y-1">
                 <LegendItem color="var(--viz-1)" label={periodName} />
@@ -196,6 +198,12 @@ export function SalesAnalyticsSection({
                     ? `Tu hora fuerte es ${formatHourRange(report.peakHour)} (barra azul oscuro). Ten la caja con sencillo y los estantes llenos a esa hora.`
                     : undefined
                 }
+                about={
+                  <p>
+                    Suma lo que vendiste en cada hora del día durante todo el periodo. La barra más
+                    oscura es tu hora fuerte: la que más dinero dejó.
+                  </p>
+                }
                 table={
                   <DataTableView
                     columns={["Hora", "Ventas", "Compras"]}
@@ -222,6 +230,12 @@ export function SalesAnalyticsSection({
                   ? `${percentOf(topPayment.revenue, paymentTotal)}% del dinero entró por ${PAYMENT_TYPE_LABELS[topPayment.paymentType]}.`
                   : undefined
               }
+              about={
+                <p>
+                  Reparte lo cobrado según cómo te pagaron: efectivo, Yape/Plin o tarjeta. El
+                  porcentaje es la parte del total que entró por cada medio.
+                </p>
+              }
             >
               {report.payments.length > 0 ? (
                 <PaymentSplit payments={report.payments} />
@@ -233,6 +247,13 @@ export function SalesAnalyticsSection({
             <ChartCard
               title="Tus productos estrella"
               takeaway="Los 5 productos que más dinero te dejaron. Que nunca falten en el estante."
+              about={
+                <p>
+                  Los productos ordenados por el dinero que dejaron en el periodo, no por la cantidad
+                  vendida. Al lado de cada uno ves cuántas unidades salieron y qué parte de tus ventas
+                  representa.
+                </p>
+              }
             >
               {report.topProducts.length > 0 ? (
                 <RankedBars
@@ -255,6 +276,12 @@ export function SalesAnalyticsSection({
                 topCategory
                   ? `${topCategory.name} aporta el ${percentOf(topCategory.revenue, categoryTotal)}% de lo que vendes.`
                   : undefined
+              }
+              about={
+                <p>
+                  Cuánto vendiste de cada categoría de productos y qué parte del total representa. Se
+                  muestran las 6 categorías que más venden.
+                </p>
               }
             >
               {report.categories.length > 0 ? (

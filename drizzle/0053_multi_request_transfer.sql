@@ -1,0 +1,2 @@
+ALTER TABLE "transfer_requests" DROP CONSTRAINT "transfer_requests_id_transfer_unique";--> statement-breakpoint
+CREATE INDEX "transfer_requests_transfer_idx" ON "transfer_requests" USING btree ("id_transfer");

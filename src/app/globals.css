@@ -3,6 +3,8 @@
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
+/* "Modo bombero" (red theme): data-theme="bombero" on <html>. */
+@custom-variant bombero (&:where([data-theme="bombero"], [data-theme="bombero"] *));
 
 @theme inline {
   --color-background: var(--background);
@@ -51,42 +53,88 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.2 0 0);
+  /* Cool off-white (navy identity): cards stay white on top of it. */
+  --background: #f5f7fb;
+  --foreground: #111827;
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0 0);
+  --card-foreground: #111827;
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0 0);
-  --primary: #f59e0b;
-  --primary-foreground: #1f2937;
-  --secondary: #e6f5f9;
-  --secondary-foreground: #0082a6;
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.5 0 0);
-  --accent: #0082a6;
-  --accent-foreground: oklch(1 0 0);
+  --popover-foreground: #111827;
+  --primary: #13274f;
+  --primary-foreground: #ffffff;
+  --secondary: #e8eef8;
+  --secondary-foreground: #13274f;
+  --muted: #eef1f6;
+  --muted-foreground: #5b6475;
+  --accent: #1c3363;
+  --accent-foreground: #ffffff;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.9 0 0);
-  --input: oklch(0.9 0 0);
-  --ring: #0082a6;
-  --chart-1: #f59e0b;
+  --border: #e3e7ee;
+  --input: #e3e7ee;
+  --ring: #13274f;
+  --chart-1: #13274f;
   --chart-2: #0082a6;
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
-  --sidebar: oklch(1 0 0);
-  --sidebar-foreground: oklch(0.2 0 0);
-  --sidebar-primary: #f59e0b;
-  --sidebar-primary-foreground: #1f2937;
-  --sidebar-accent: #e6f5f9;
-  --sidebar-accent-foreground: #0082a6;
-  --sidebar-border: oklch(0.9 0 0);
-  --sidebar-ring: #0082a6;
+  /* Navy sidebar with white text. */
+  --sidebar: #0f1f3f;
+  --sidebar-foreground: #ffffff;
+  --sidebar-primary: #ffffff;
+  --sidebar-primary-foreground: #0f1f3f;
+  --sidebar-accent: #1c3363;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgb(255 255 255 / 0.1);
+  --sidebar-ring: #7aa2e3;
   /* Height of the signature footer (AppFooter) on every screen. */
   --app-footer-h: 2.25rem;
-  --brand-orange: #f59e0b;
+  /* Height of the phone's bottom bar (MobileTabBar); it only exists there. */
+  --tab-bar-h: 0px;
+  --brand-orange: #1e40af;
   --brand-blue: #0082a6;
+  /* Background of the splash after login. */
+  --splash-bg: #13274f;
+}
+
+@media (width < 48rem) {
+  :root {
+    --tab-bar-h: calc(4rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* "Modo bombero": the navy identity turns into a soft fire-engine red, warm
+   whites and orange accents. Same roles as :root, so every component that
+   uses the theme variables follows it. */
+[data-theme="bombero"] {
+  --background: #fbf6f5;
+  --foreground: #1f1414;
+  --card-foreground: #1f1414;
+  --popover-foreground: #1f1414;
+  --primary: #b4232a;
+  --primary-foreground: #ffffff;
+  --secondary: #fde8e6;
+  --secondary-foreground: #7f1d1d;
+  --muted: #f6eeec;
+  --muted-foreground: #6b5b59;
+  --accent: #c2410c;
+  --accent-foreground: #ffffff;
+  --border: #eee1de;
+  --input: #eee1de;
+  --ring: #b4232a;
+  --chart-1: #b4232a;
+  --chart-2: #ea580c;
+  --sidebar: #7f1d1d;
+  --sidebar-foreground: #ffffff;
+  --sidebar-primary: #ffffff;
+  --sidebar-primary-foreground: #7f1d1d;
+  --sidebar-accent: #a32a2a;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgb(255 255 255 / 0.12);
+  --sidebar-ring: #fca5a5;
+  --brand-orange: #dc2626;
+  --brand-blue: #ea580c;
+  --splash-bg: #991b1b;
 }
 
 .dark {
@@ -121,7 +169,7 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
-  --brand-orange: #f59e0b;
+  --brand-orange: #1e40af;
   --brand-blue: #0082a6;
 }
 
@@ -132,123 +180,85 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Never a sideways scroll on phones or tablets: anything wider than the
+     screen is clipped instead of widening the page. */
+  html,
+  body {
+    overflow-x: clip;
+  }
   html {
     @apply font-sans;
   }
 }
 
-/* Splash after login (see splash-screen.tsx), "express" style: the logo
-   drives in from the left with speed lines and settles, a glint sweeps the
-   letters while the bar fills, and on leaving it speeds off to the right. */
-.splash-root {
-  animation: splash-in 250ms ease-out both;
+/* Splash after login (see splash-screen.tsx): a vending machine fills with
+   water on a navy screen, then the navy breaks into squares that vanish
+   from the top down. */
+.vend-root {
+  animation: vend-in 250ms ease-out both;
 }
-.splash-root[data-leaving] {
-  animation: splash-out 450ms ease-in forwards;
-}
-.splash-logo {
-  animation: splash-drive-in 800ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
-}
-.splash-root[data-leaving] .splash-logo {
-  animation: splash-drive-out 450ms cubic-bezier(0.55, 0, 0.9, 0.4) forwards;
-}
-.splash-streak {
+.vend-cell {
   position: absolute;
-  right: 0;
-  height: 4px;
-  border-radius: 9999px;
-  background: linear-gradient(to left, rgba(250, 238, 212, 0.9), rgba(250, 238, 212, 0));
-  opacity: 0;
-  animation: splash-streak 650ms ease-out both;
+  background: var(--splash-bg);
 }
-.splash-shine {
-  background: linear-gradient(
-    105deg,
-    transparent 38%,
-    rgba(255, 255, 255, 0.85) 50%,
-    transparent 62%
-  );
-  background-size: 260% 100%;
-  background-position: 150% 0;
-  mask: url("/navexpress.png") center / 100% 100% no-repeat;
-  -webkit-mask: url("/navexpress.png") center / 100% 100% no-repeat;
-  mix-blend-mode: soft-light;
-  animation: splash-shine 1.1s ease-in-out 900ms both;
+.vend-root[data-leaving] .vend-cell {
+  animation: vend-dissolve 380ms ease-in forwards;
 }
-.splash-loader {
-  animation: splash-rise 400ms ease-out 700ms both;
+.vend-machine {
+  animation: vend-pop 550ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
 }
-.splash-bar {
-  animation: splash-fill 1.5s cubic-bezier(0.4, 0, 0.2, 1) 700ms both;
+.vend-root[data-leaving] .vend-machine {
+  animation: vend-machine-out 360ms ease-in forwards;
+}
+.vend-water-level {
+  transition: transform 120ms linear;
+}
+.vend-wave {
+  animation: vend-wave 2.2s linear infinite;
+}
+.vend-wave-back {
+  animation: vend-wave 3.4s linear infinite reverse;
+}
+.vend-bubble {
+  animation: vend-bubble 2.4s ease-in infinite;
 }
 
-@keyframes splash-in {
+@keyframes vend-in {
   from { opacity: 0; }
   to { opacity: 1; }
 }
-@keyframes splash-out {
-  0%, 40% { opacity: 1; }
-  100% { opacity: 0; }
+@keyframes vend-pop {
+  from { opacity: 0; transform: translateY(24px) scale(0.92); }
+  to { opacity: 1; transform: none; }
 }
-@keyframes splash-drive-in {
-  0% {
-    opacity: 0;
-    transform: translateX(-70vw) skewX(-18deg);
-    filter: blur(6px);
-  }
-  60% {
-    opacity: 1;
-    transform: translateX(14px) skewX(8deg);
-    filter: blur(0);
-  }
-  80% { transform: translateX(-5px) skewX(-3deg); }
-  100% { transform: translateX(0) skewX(0); }
+@keyframes vend-machine-out {
+  to { opacity: 0; transform: scale(0.96); }
 }
-@keyframes splash-drive-out {
-  0% { transform: translateX(0) skewX(0); }
-  25% { transform: translateX(-12px) skewX(6deg); }
-  100% {
-    opacity: 0;
-    transform: translateX(70vw) skewX(-18deg);
-    filter: blur(6px);
-  }
+/* One wavelength (60 units) per loop: the wave path repeats seamlessly. */
+@keyframes vend-wave {
+  from { transform: translateX(0); }
+  to { transform: translateX(-60px); }
 }
-@keyframes splash-streak {
-  0% { opacity: 0; transform: translateX(80%); }
-  30% { opacity: 1; }
-  100% { opacity: 0; transform: translateX(-60%); }
+@keyframes vend-bubble {
+  0% { transform: translateY(160px); opacity: 0; }
+  20% { opacity: 0.9; }
+  100% { transform: translateY(0); opacity: 0; }
 }
-@keyframes splash-shine {
-  from { background-position: 150% 0; }
-  to { background-position: -50% 0; }
-}
-@keyframes splash-rise {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-/* Fills to 90% in the minimum time; the screen leaves when the next view is
-   ready, so a slow connection never shows a "full" bar that hangs. */
-@keyframes splash-fill {
-  from { width: 0%; }
-  to { width: 90%; }
+@keyframes vend-dissolve {
+  to { opacity: 0; transform: scale(0.2); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .splash-root,
-  .splash-root[data-leaving],
-  .splash-logo,
-  .splash-root[data-leaving] .splash-logo,
-  .splash-loader,
-  .splash-bar,
-  .splash-shine,
-  .splash-streak {
+  .vend-root,
+  .vend-machine,
+  .vend-wave,
+  .vend-wave-back,
+  .vend-bubble {
     animation: none;
   }
-  .splash-streak {
-    display: none;
-  }
-  .splash-bar {
-    width: 90%;
+  .vend-root[data-leaving] .vend-cell {
+    animation: vend-in 300ms ease-in reverse forwards;
+    animation-delay: 0ms !important;
   }
 }
 /* Skeleton: a soft light band sweeps across while the screen loads. */
@@ -316,103 +326,91 @@
   --viz-bad-bg: rgb(208 59 59 / 0.18);
 }
 
-/* Monthly goal: the dog mascot (components/goals/dog-mascot.tsx) and the
-   orange progress bar. Each mood has its own gait; reduced motion leaves a
-   still dog and a static bar. */
-.goal-dog .dog-leg,
-.goal-dog .dog-tail,
-.goal-dog .dog-ear,
-.goal-dog .dog-body,
-.goal-dog .dog-head,
-.goal-dog .dog-tongue {
-  transform-box: fill-box;
+/* Monthly goal: the rocket mascot (components/goals/rocket-mascot.tsx) and
+   the navy progress bar toward the moon. Each mood has its own motion;
+   reduced motion leaves a still rocket and a static bar. */
+.goal-rocket .rocket-body {
+  display: inline-block;
+  /* The emoji points up-right: turned so it flies along the bar. */
+  transform: rotate(45deg);
 }
-.goal-dog .dog-leg { transform-origin: 50% 0%; }
-.goal-dog .dog-tail { transform-origin: 100% 100%; }
-.goal-dog .dog-ear { transform-origin: 50% 10%; }
-.goal-dog .dog-body { transform-origin: 50% 100%; }
-.goal-dog .dog-tongue { transform-origin: 50% 0%; }
-.goal-dog .dog-zzz { display: none; }
+.goal-rocket .rocket-flame {
+  position: absolute;
+  top: 50%;
+  right: 72%;
+  width: 0;
+  height: 0.28em;
+  border-radius: 999px;
+  translate: 0 -50%;
+  background: linear-gradient(90deg, transparent, #fbbf24, #f97316);
+  opacity: 0.9;
+}
+/* Parked: tilted on the pad, floating slowly. */
+.goal-rocket[data-mood="sleeping"] .rocket-body {
+  animation: goal-rocket-idle 3s ease-in-out infinite;
+}
+.goal-rocket[data-mood="sleeping"] .rocket-flame { display: none; }
+/* Flying: the flame grows and the rocket shakes faster as the month goes. */
+.goal-rocket[data-mood="walking"] { --rocket-shake: 500ms; --rocket-flame: 0.45em; }
+.goal-rocket[data-mood="running"] { --rocket-shake: 260ms; --rocket-flame: 0.7em; }
+.goal-rocket[data-mood="excited"] { --rocket-shake: 160ms; --rocket-flame: 0.95em; }
+.goal-rocket:is([data-mood="walking"], [data-mood="running"], [data-mood="excited"]) .rocket-body {
+  animation: goal-rocket-shake var(--rocket-shake) ease-in-out infinite alternate;
+}
+.goal-rocket:is([data-mood="walking"], [data-mood="running"], [data-mood="excited"]) .rocket-flame {
+  width: var(--rocket-flame);
+  animation: goal-rocket-flame 140ms ease-in-out infinite alternate;
+}
+/* Reached: take-off loop. */
+.goal-rocket[data-mood="celebrating"] .rocket-body {
+  animation: goal-rocket-launch 1.2s cubic-bezier(0.3, 0, 0.4, 1) infinite;
+}
+.goal-rocket[data-mood="celebrating"] .rocket-flame { width: 1em; }
 
-/* Sleeping: lying down, slow breathing, z's floating up. */
-.goal-dog[data-mood="sleeping"] .dog-leg { transform: scaleY(0.4); }
-.goal-dog[data-mood="sleeping"] .dog-body {
-  transform: translateY(6px);
-  animation: goal-dog-breathe 3s ease-in-out infinite;
+@keyframes goal-rocket-idle {
+  0%, 100% { transform: rotate(30deg) translateY(0); }
+  50% { transform: rotate(30deg) translateY(-1.5px); }
 }
-.goal-dog[data-mood="sleeping"] .dog-tail { transform: rotate(-60deg); }
-.goal-dog[data-mood="sleeping"] .dog-zzz {
-  display: inline;
-  animation: goal-dog-zzz 2.4s ease-in-out infinite;
+@keyframes goal-rocket-shake {
+  from { transform: rotate(43deg) translate(0, 0); }
+  to { transform: rotate(47deg) translate(0.5px, -0.5px); }
 }
-
-/* Walking / running / excited: legs in alternate pairs, wagging tail. */
-.goal-dog[data-mood="walking"] { --dog-step: 700ms; --dog-wag: 600ms; }
-.goal-dog[data-mood="running"] { --dog-step: 380ms; --dog-wag: 260ms; }
-.goal-dog[data-mood="excited"] { --dog-step: 300ms; --dog-wag: 180ms; }
-.goal-dog:is([data-mood="walking"], [data-mood="running"], [data-mood="excited"]) .dog-leg {
-  animation: goal-dog-step var(--dog-step) ease-in-out infinite alternate;
+@keyframes goal-rocket-flame {
+  from { opacity: 0.6; transform: scaleX(0.8); }
+  to { opacity: 1; transform: scaleX(1.1); }
 }
-.goal-dog:is([data-mood="walking"], [data-mood="running"], [data-mood="excited"]) :is(.dog-leg-b2, .dog-leg-f1) {
-  animation-direction: alternate-reverse;
-}
-.goal-dog:is([data-mood="walking"], [data-mood="running"], [data-mood="excited"]) .dog-body {
-  animation: goal-dog-bob var(--dog-step) ease-in-out infinite alternate;
-}
-.goal-dog:not([data-mood="sleeping"]) .dog-tail {
-  animation: goal-dog-wag var(--dog-wag, 180ms) ease-in-out infinite alternate;
-}
-.goal-dog:is([data-mood="excited"], [data-mood="celebrating"]) .dog-ear {
-  animation: goal-dog-ear 300ms ease-in-out infinite alternate;
-}
-.goal-dog .dog-tongue { animation: goal-dog-pant 260ms ease-in-out infinite alternate; }
-
-/* Celebrating: jumps for joy. */
-.goal-dog[data-mood="celebrating"] .dog-body {
-  animation: goal-dog-jump 900ms cubic-bezier(0.3, 0, 0.4, 1) infinite;
-}
-.goal-dog[data-mood="celebrating"] .dog-leg-f1,
-.goal-dog[data-mood="celebrating"] .dog-leg-f2 { transform: rotate(-35deg); }
-.goal-dog[data-mood="celebrating"] .dog-leg-b1,
-.goal-dog[data-mood="celebrating"] .dog-leg-b2 { transform: rotate(30deg); }
-
-@keyframes goal-dog-step {
-  from { transform: rotate(-24deg); }
-  to { transform: rotate(24deg); }
-}
-@keyframes goal-dog-bob {
-  from { transform: translateY(0); }
-  to { transform: translateY(-1.5px); }
-}
-@keyframes goal-dog-wag {
-  from { transform: rotate(-18deg); }
-  to { transform: rotate(22deg); }
-}
-@keyframes goal-dog-ear {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(-22deg); }
-}
-@keyframes goal-dog-pant {
-  from { transform: scaleY(0.75); }
-  to { transform: scaleY(1.1); }
-}
-@keyframes goal-dog-breathe {
-  0%, 100% { transform: translateY(6px) scale(1, 1); }
-  50% { transform: translateY(6px) scale(1.02, 1.05); }
-}
-@keyframes goal-dog-zzz {
-  0% { opacity: 0; transform: translate(0, 4px); }
-  30% { opacity: 1; }
-  100% { opacity: 0; transform: translate(4px, -6px); }
-}
-@keyframes goal-dog-jump {
-  0%, 100% { transform: translateY(0) scale(1.05, 0.92); }
-  15% { transform: translateY(0) scale(1, 1); }
-  45% { transform: translateY(-9px) rotate(-6deg); }
-  75% { transform: translateY(0) scale(1, 1); }
+@keyframes goal-rocket-launch {
+  0%, 100% { transform: rotate(45deg) translate(0, 0); }
+  45% { transform: rotate(40deg) translate(2px, -7px); }
+  75% { transform: rotate(45deg) translate(0, 0); }
 }
 
-/* The bar fills from 0 to its value when it mounts; the dog travels with it. */
+/* The moon at the end of the bar: a soft glow, then stars when reached. */
+.goal-moon .moon-body {
+  filter: drop-shadow(0 0 4px rgb(250 204 21 / 0.55));
+  animation: goal-moon-glow 2.6s ease-in-out infinite alternate;
+}
+.goal-moon .moon-star {
+  position: absolute;
+  font-size: 0.45em;
+  animation: goal-moon-twinkle 1.1s ease-in-out infinite alternate;
+}
+.goal-moon .moon-star-a { top: -0.1em; left: -0.2em; }
+.goal-moon .moon-star-b { bottom: 0; right: -0.25em; animation-delay: 0.5s; }
+.goal-moon-reached {
+  transform-origin: 50% 50%;
+  animation: goal-finish-pop 1.4s ease-in-out infinite;
+}
+@keyframes goal-moon-glow {
+  from { filter: drop-shadow(0 0 2px rgb(250 204 21 / 0.35)); }
+  to { filter: drop-shadow(0 0 7px rgb(250 204 21 / 0.75)); }
+}
+@keyframes goal-moon-twinkle {
+  from { opacity: 0.3; transform: scale(0.7); }
+  to { opacity: 1; transform: scale(1.1); }
+}
+
+/* The bar fills from 0 to its value when it mounts; the rocket travels with it. */
 .goal-fill {
   animation: goal-fill 1.4s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -433,31 +431,6 @@
   transform: translateX(-100%);
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
   animation: skeleton-shimmer 2.2s ease-in-out infinite;
-}
-/* Finish arch: the tape flutters while waiting; once reached it is broken,
-   its loose ends sway and the arch bounces. */
-.goal-finish .goal-tape {
-  transform-box: fill-box;
-  transform-origin: 50% 0%;
-  animation: goal-tape-flutter 1.8s ease-in-out infinite alternate;
-}
-.goal-finish .goal-tape-broken path {
-  transform-box: fill-box;
-  transform-origin: 50% 0%;
-  animation: goal-tape-sway 1.2s ease-in-out infinite alternate;
-}
-.goal-finish .goal-tape-broken path + path { animation-direction: alternate-reverse; }
-.goal-finish-reached {
-  transform-origin: 50% 100%;
-  animation: goal-finish-pop 1.4s ease-in-out infinite;
-}
-@keyframes goal-tape-flutter {
-  from { transform: scaleY(1); }
-  to { transform: scaleY(1.6); }
-}
-@keyframes goal-tape-sway {
-  from { transform: rotate(-8deg); }
-  to { transform: rotate(8deg); }
 }
 @keyframes goal-finish-pop {
   0%, 100% { transform: scale(1); }
@@ -485,14 +458,88 @@
   to { transform: translate(var(--drift, 0px), 105vh) rotate(var(--spin, 540deg)); opacity: 0.9; }
 }
 
+/* "Modo bombero" on the goal bar: the rocket becomes a fire engine racing to
+   the fire, and the moon becomes the fire. The emoji pair lives in the same
+   component; the theme decides which one shows. */
+.goal-rocket .truck-body,
+.goal-moon .fire-body {
+  display: none;
+}
+[data-theme="bombero"] .goal-rocket .rocket-body,
+[data-theme="bombero"] .goal-rocket .rocket-flame,
+[data-theme="bombero"] .goal-moon .moon-body {
+  display: none;
+}
+[data-theme="bombero"] .goal-rocket .truck-body {
+  display: inline-block;
+  /* The emoji faces left: mirrored so it drives toward the fire. */
+  transform: scaleX(-1);
+}
+[data-theme="bombero"] .goal-moon .fire-body {
+  display: inline-block;
+  transform-origin: 50% 100%;
+  animation: goal-fire-flicker 1.1s ease-in-out infinite alternate;
+}
+/* Parked at the station: still. Driving: bumps faster as the month goes. */
+[data-theme="bombero"] .goal-rocket:is([data-mood="walking"], [data-mood="running"], [data-mood="excited"]) .truck-body {
+  animation: goal-truck-drive var(--rocket-shake) ease-in-out infinite alternate;
+}
+/* Reached: siren lights flashing over a happy bounce. */
+[data-theme="bombero"] .goal-rocket[data-mood="celebrating"] .truck-body {
+  animation:
+    goal-truck-drive 300ms ease-in-out infinite alternate,
+    goal-truck-siren 600ms steps(1) infinite;
+}
+/* Goal reached: the fire is out, only smoke and sparks. */
+[data-theme="bombero"] .goal-moon-reached .fire-body {
+  animation: goal-fire-out 1.6s ease-in-out infinite alternate;
+}
+@keyframes goal-truck-drive {
+  from { transform: scaleX(-1) translateY(0) rotate(0deg); }
+  to { transform: scaleX(-1) translateY(-1.5px) rotate(-2deg); }
+}
+@keyframes goal-truck-siren {
+  0% { filter: drop-shadow(0 -2px 3px rgb(239 68 68 / 0.9)); }
+  50% { filter: drop-shadow(0 -2px 3px rgb(59 130 246 / 0.9)); }
+}
+@keyframes goal-fire-flicker {
+  0% { transform: scale(1) rotate(-2deg); filter: drop-shadow(0 0 3px rgb(249 115 22 / 0.6)); }
+  100% { transform: scale(1.08, 0.95) rotate(2deg); filter: drop-shadow(0 0 7px rgb(239 68 68 / 0.8)); }
+}
+@keyframes goal-fire-out {
+  from { transform: scale(0.8); opacity: 0.55; filter: grayscale(0.6); }
+  to { transform: scale(0.9); opacity: 0.8; filter: grayscale(0.3); }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .goal-dog *,
+  .goal-rocket *,
   .goal-fill,
   .goal-runner,
-  .goal-finish,
-  .goal-finish *,
+  .goal-moon,
+  .goal-moon *,
   .goal-shimmer::after {
     animation: none !important;
   }
   .goal-confetti { display: none; }
+}
+
+/* "Modo bombero" toggle (components/layout/fire-mode-toggle.tsx): the flame
+   flares up when it lights, then keeps a soft flicker. */
+.fire-ignite {
+  transform-origin: 50% 90%;
+  animation:
+    fire-ignite 420ms cubic-bezier(0.3, 1.6, 0.5, 1) both,
+    fire-flicker 1.8s ease-in-out 420ms infinite alternate;
+}
+@keyframes fire-ignite {
+  from { transform: scale(0.4); opacity: 0.3; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes fire-flicker {
+  0% { transform: scale(1) rotate(0deg); }
+  50% { transform: scale(1.06, 0.97) rotate(-2deg); }
+  100% { transform: scale(0.97, 1.05) rotate(2deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fire-ignite { animation: none; }
 }

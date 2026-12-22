@@ -6,16 +6,14 @@ export interface SupplierCategoryRef {
   name: string;
 }
 
-// An account to pay the supplier by transfer.
-export interface SupplierBankAccount {
-  bank: string;
-  accountNumber: string;
-  // Código de cuenta interbancario (20 digits).
-  cci: string | null;
-}
-
-// How the supplier delivers and gets paid (shared by Supplier and SupplierData).
+// When the store orders, how the supplier delivers and how it gets paid
+// (shared by Supplier and SupplierData).
 interface DeliveryAndPayment {
+  // Weekdays the store places its order (0 = Sunday … 6), sorted.
+  orderDays: number[];
+  // Usual window to place the order, "HH:MM".
+  orderTimeFrom: string | null;
+  orderTimeTo: string | null;
   // Weekdays the order arrives (0 = Sunday … 6 = Saturday), sorted.
   deliveryDays: number[];
   // Usual delivery window, "HH:MM".
@@ -23,14 +21,14 @@ interface DeliveryAndPayment {
   deliveryTimeTo: string | null;
   driverName: string | null;
   driverPhone: string | null;
+  // Banks it takes transfers in, free text ("BCP, BBVA").
+  banks: string | null;
   acceptsYapePlin: boolean;
   // Number to pay by Yape/Plin; null unless acceptsYapePlin.
   yapePlinPhone: string | null;
   givesCredit: boolean;
   // Days of credit; null unless givesCredit.
   creditDays: number | null;
-  // Empty = the supplier has no bank accounts.
-  bankAccounts: SupplierBankAccount[];
 }
 
 export interface Supplier extends DeliveryAndPayment {
@@ -57,6 +55,9 @@ export interface Supplier extends DeliveryAndPayment {
   notes: string | null;
   isActive: boolean;
   categories: SupplierCategoryRef[];
+  // When the record was created / last edited (for the Excel reports).
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 export interface SupplierData extends DeliveryAndPayment {
@@ -86,23 +87,8 @@ export const WEEKDAYS: { value: number; short: string; letter: string }[] = [
   { value: 0, short: "Dom", letter: "D" },
 ];
 
-export const MAX_BANK_ACCOUNTS = 5;
-
-// Suggestions for the bank of an account (any other name can be typed).
-export const PERU_BANKS = [
-  "BCP",
-  "Interbank",
-  "BBVA",
-  "Scotiabank",
-  "BanBif",
-  "Banco de la Nación",
-  "Banco Pichincha",
-  "Caja Arequipa",
-  "Caja Huancayo",
-  "Caja Piura",
-];
-
-// "Lun, Jue · 09:00–11:00"; null when nothing is set.
+// "Lun, Jue · 09:00–11:00"; null when nothing is set. For the order days
+// and for the delivery days alike.
 export function formatDeliverySchedule(
   days: number[],
   from: string | null,
@@ -117,17 +103,13 @@ export function formatDeliverySchedule(
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
-// "Yape/Plin · 2 cuentas · Crédito 15 días"; null when it takes none of them.
+// "BCP, BBVA · Yape/Plin · Crédito 15 días"; null when it takes none of them.
 export function formatPaymentMethods(
-  supplier: Pick<
-    Supplier,
-    "acceptsYapePlin" | "bankAccounts" | "givesCredit" | "creditDays"
-  >,
+  supplier: Pick<Supplier, "banks" | "acceptsYapePlin" | "givesCredit" | "creditDays">,
 ): string | null {
-  const count = supplier.bankAccounts.length;
   const parts = [
+    supplier.banks,
     supplier.acceptsYapePlin && "Yape/Plin",
-    count > 0 && `${count} ${count === 1 ? "cuenta" : "cuentas"}`,
     supplier.givesCredit &&
       (supplier.creditDays ? `Crédito ${supplier.creditDays} días` : "Crédito"),
   ].filter(Boolean);

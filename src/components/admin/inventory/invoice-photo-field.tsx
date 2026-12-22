@@ -1,6 +1,6 @@
 "use client";
 
-import { CameraIcon, Loader2Icon, XIcon } from "lucide-react";
+import { CameraIcon, ImageIcon, Loader2Icon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { MAX_PRODUCT_IMAGE_BYTES } from "@/application/use-cases/products/upload-product-image";
 import { Button } from "@/components/ui/button";
@@ -10,18 +10,25 @@ import { compressImage } from "@/lib/compress-image";
 // Big enough to read the small print of an invoice.
 const TARGET_DIMENSION = 1600;
 
-// A photo of the supplier's invoice, taken on arrival with the phone's
-// camera, so the admin can type it later.
+// A photo of the supplier's invoice, taken with the phone's camera or
+// picked from the gallery (e.g. sent by WhatsApp), so the admin can type it.
 export function InvoicePhotoField({
   value,
   onChange,
   onUploadingChange,
+  id = "invoice-photo",
+  allowRemove = true,
+  hint = "El administrador la verá al registrar la factura.",
 }: {
   value: string | null;
   onChange: (url: string | null) => void;
   onUploadingChange?: (uploading: boolean) => void;
+  id?: string;
+  allowRemove?: boolean;
+  hint?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const galleryRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,22 +62,35 @@ export function InvoicePhotoField({
     } finally {
       setBusy(false);
       if (inputRef.current) inputRef.current.value = "";
+      if (galleryRef.current) galleryRef.current.value = "";
     }
   }
 
   return (
     <div className="flex flex-col gap-2">
-      <Label htmlFor="invoice-photo" optional>
+      <Label htmlFor={id} optional>
         Foto de la factura
       </Label>
       <input
         ref={inputRef}
-        id="invoice-photo"
+        id={id}
         type="file"
         accept="image/*"
         // Opens the back camera on phones; a file picker on computers.
         capture="environment"
         className="sr-only"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) void handleFile(file);
+        }}
+      />
+      {/* Without capture: the gallery, for a photo that came by WhatsApp. */}
+      <input
+        ref={galleryRef}
+        type="file"
+        accept="image/*"
+        className="sr-only"
+        tabIndex={-1}
         onChange={(event) => {
           const file = event.target.files?.[0];
           if (file) void handleFile(file);
@@ -87,8 +107,8 @@ export function InvoicePhotoField({
             />
           </a>
           <div className="flex flex-col gap-1 text-sm">
-            <span className="text-muted-foreground">El administrador la verá al registrar la factura.</span>
-            <div className="flex gap-2">
+            <span className="text-muted-foreground">{hint}</span>
+            <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 size="sm"
@@ -96,37 +116,65 @@ export function InvoicePhotoField({
                 disabled={uploading}
                 onClick={() => inputRef.current?.click()}
               >
-                <CameraIcon data-icon="inline-start" />
+                {uploading ? (
+                  <Loader2Icon className="animate-spin" data-icon="inline-start" />
+                ) : (
+                  <CameraIcon data-icon="inline-start" />
+                )}
                 Tomar otra
               </Button>
               <Button
                 type="button"
                 size="sm"
-                variant="ghost"
+                variant="outline"
                 disabled={uploading}
-                onClick={() => onChange(null)}
+                onClick={() => galleryRef.current?.click()}
               >
-                <XIcon data-icon="inline-start" />
-                Quitar
+                <ImageIcon data-icon="inline-start" />
+                Elegir otra
               </Button>
+              {allowRemove && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={uploading}
+                  onClick={() => onChange(null)}
+                >
+                  <XIcon data-icon="inline-start" />
+                  Quitar
+                </Button>
+              )}
             </div>
           </div>
         </div>
       ) : (
-        <Button
-          type="button"
-          variant="outline"
-          className="h-12 self-start"
-          disabled={uploading}
-          onClick={() => inputRef.current?.click()}
-        >
-          {uploading ? (
-            <Loader2Icon className="animate-spin" data-icon="inline-start" />
-          ) : (
-            <CameraIcon data-icon="inline-start" />
-          )}
-          {uploading ? "Subiendo foto..." : "Tomar foto de la factura"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            className="h-12"
+            disabled={uploading}
+            onClick={() => inputRef.current?.click()}
+          >
+            {uploading ? (
+              <Loader2Icon className="animate-spin" data-icon="inline-start" />
+            ) : (
+              <CameraIcon data-icon="inline-start" />
+            )}
+            {uploading ? "Subiendo foto..." : "Tomar foto de la factura"}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-12"
+            disabled={uploading}
+            onClick={() => galleryRef.current?.click()}
+          >
+            <ImageIcon data-icon="inline-start" />
+            Subir de la galería
+          </Button>
+        </div>
       )}
       {error && (
         <p role="alert" className="text-sm text-destructive">

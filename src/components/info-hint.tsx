@@ -27,9 +27,10 @@ export function InfoHint({
           <Button
             type="button"
             variant="ghost"
-            size="icon-xs"
+            size="icon"
             aria-label={label}
-            className="text-muted-foreground"
+            // Big enough for a finger on a phone (36 px), compact on a PC.
+            className="size-9 rounded-full text-muted-foreground sm:size-7 [&_svg:not([class*='size-'])]:size-4"
           />
         }
       >

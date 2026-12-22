@@ -4,6 +4,7 @@ import {
   BanIcon,
   CakeIcon,
   CloudOffIcon,
+  SquarePenIcon,
   RefreshCwIcon,
   RotateCcwIcon,
 } from "lucide-react";
@@ -29,9 +30,8 @@ import {
   createAlertDialogHandle,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
-import {
-  DropdownMenuItem,
-} from "@/components/ui/dropdown-menu";
+import { createDialogHandle } from "@/components/ui/dialog";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -59,7 +59,9 @@ import { formatSoles } from "@/lib/money";
 import { DataTable, ID_COLUMN, IdCell } from "../data-table";
 import { DataTablePagination } from "../data-table-pagination";
 import { RowActions } from "../row-actions";
+import { WorkerEditForm } from "./worker-edit-form";
 import { WorkerStatusBadge } from "./worker-status-badge";
+import { safeAction } from "@/lib/safe-action";
 
 export type WorkerRow = {
   id: number;
@@ -69,6 +71,8 @@ export type WorkerRow = {
   company: string;
   // YYYY-MM-DD; null on workers registered before it was asked.
   birthDate: string | null;
+  // Photo of the airport badge; null on workers registered before it was asked.
+  badgePhotoUrl: string | null;
   status: WorkerStatus;
   pendingReason: WorkerPendingReason | null;
   pointsBalance: number;
@@ -83,9 +87,9 @@ const COLUMNS = [
   { label: "Trabajador" },
   { label: "Empresa" },
   { label: "Cumpleaños" },
-  { label: "Estado" },
   { label: "Registrado por" },
   { label: "Puntos", className: "text-right" },
+  { label: "Estado" },
   { label: "Acciones", className: "text-right" },
 ];
 
@@ -116,7 +120,7 @@ export function WorkerTable({
 
   function run(worker: WorkerRow, action: WorkerAction) {
     startTransition(async () => {
-      const result = await setWorkerStatus(worker.id, action);
+      const result = await safeAction(() => setWorkerStatus(worker.id, action));
       if (result.ok) toast.success(ACTION_MESSAGES[action], { description: worker.fullName });
       else toast.error(result.error);
     });
@@ -125,7 +129,7 @@ export function WorkerTable({
   function openDetail(worker: WorkerRow) {
     setSelected(worker);
     setDetail(null);
-    void getWorkerDetail(worker.id).then((result) => {
+    void safeAction(() => getWorkerDetail(worker.id)).then((result) => {
       if (result.ok) setDetail(result.data);
       else toast.error(result.error);
     });
@@ -133,7 +137,7 @@ export function WorkerTable({
 
   function checkReniec(worker: WorkerRow) {
     startTransition(async () => {
-      const result = await refreshWorkerName(worker.id);
+      const result = await safeAction(() => refreshWorkerName(worker.id));
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -187,11 +191,6 @@ export function WorkerTable({
             <TableCell>
               <BirthdayCell birthDate={worker.birthDate} />
             </TableCell>
-            <TableCell>
-              <div className="flex flex-col items-start gap-1">
-                <WorkerStatusBadge status={worker.status} />
-              </div>
-            </TableCell>
             <TableCell className="text-sm">
               <div>{worker.registeredByName ?? "—"}</div>
               <div className="text-xs text-muted-foreground">
@@ -199,6 +198,11 @@ export function WorkerTable({
               </div>
             </TableCell>
             <TableCell className="text-right tabular-nums">{worker.pointsBalance}</TableCell>
+            <TableCell>
+              <div className="flex flex-col items-start gap-1">
+                <WorkerStatusBadge status={worker.status} />
+              </div>
+            </TableCell>
             <TableCell className="text-right">
               <WorkerActions
                 worker={worker}
@@ -331,16 +335,19 @@ function WorkerActions({
   onCheckReniec: () => void;
 }) {
   const [suspendDialog] = useState(createAlertDialogHandle);
+  const [editDialog] = useState(createDialogHandle);
   // A name typed by hand can be checked against RENIEC at any time.
   const canCheckReniec = worker.nameSource === "manual";
-
-  if (worker.status !== "active" && worker.status !== "suspended") {
-    return <span className="text-muted-foreground">—</span>;
-  }
+  const canChangeStatus = worker.status === "active" || worker.status === "suspended";
 
   return (
     <>
       <RowActions label={worker.fullName} disabled={disabled}>
+        <DropdownMenuItem onClick={() => editDialog.open(null)}>
+          <SquarePenIcon />
+          Editar
+        </DropdownMenuItem>
+        {(canCheckReniec || canChangeStatus) && <DropdownMenuSeparator />}
         {canCheckReniec && (
           <DropdownMenuItem onClick={onCheckReniec}>
             <RefreshCwIcon />
@@ -360,6 +367,7 @@ function WorkerActions({
           </DropdownMenuItem>
         )}
       </RowActions>
+      <WorkerEditForm worker={worker} handle={editDialog} />
       <ConfirmDialog
         handle={suspendDialog}
         title={`¿Suspender el descuento de ${worker.fullName}?`}
@@ -447,7 +455,7 @@ function BirthDateEditor({
   function save() {
     if (!value) return;
     startTransition(async () => {
-      const result = await updateWorkerBirthDate(workerId, value);
+      const result = await safeAction(() => updateWorkerBirthDate(workerId, value));
       if (!result.ok) {
         toast.error(result.error);
         return;

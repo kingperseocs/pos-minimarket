@@ -10,7 +10,7 @@ import {
   ClipboardPasteIcon,
   CopyIcon,
   CalendarRangeIcon,
-  PencilIcon,
+  SquarePenIcon,
   XIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
@@ -29,6 +29,7 @@ import { toast } from "sonner";
 import { listShifts, pasteShifts, updateShift, createShift } from "@/actions/attendance";
 import { Button } from "@/components/ui/button";
 import type { WorkShift } from "@/domain/entities/attendance";
+import { formatDuration } from "@/domain/services/duration";
 import { shiftMinutes } from "@/domain/services/work-shifts";
 import { cn } from "@/lib/utils";
 import {
@@ -50,6 +51,7 @@ import { PasteRangeDialog } from "./paste-range-dialog";
 import { pasteSummary } from "./paste-summary";
 import { draftFromShift, newDraft, ShiftDialog, type ShiftDraft } from "./shift-dialog";
 import { StaffPanel, type RoleFilter } from "./staff-panel";
+import { safeAction } from "@/lib/safe-action";
 
 const localizer = dateFnsLocalizer({
   format,
@@ -123,7 +125,7 @@ export function ShiftCalendar({ staff }: { staff: StaffMember[] }) {
 
   useEffect(() => {
     let cancelled = false;
-    listShifts({ from, to }).then((result) => {
+    safeAction(() => listShifts({ from, to })).then((result) => {
       if (cancelled) return;
       if (result.ok) setData({ key: loadKey, shifts: result.data });
       else toast.error(result.error);
@@ -139,7 +141,7 @@ export function ShiftCalendar({ staff }: { staff: StaffMember[] }) {
   const colorFor = useCallback(
     (userId: number) => {
       const person = byId.get(userId);
-      return person ? preferredColor(person, shifts) : "#ea580c";
+      return person ? preferredColor(person, shifts) : "#1d4ed8";
     },
     [byId, shifts],
   );
@@ -187,7 +189,7 @@ export function ShiftCalendar({ staff }: { staff: StaffMember[] }) {
     (targetDates: string[], overwrite = false) => {
       if (!clipboard || targetDates.length === 0) return;
       startTransition(async () => {
-        const result = await pasteShifts({ items: clipboard.items, targetDates, overwrite });
+        const result = await safeAction(() => pasteShifts({ items: clipboard.items, targetDates, overwrite }));
         if (!result.ok) return void toast.error(result.error);
         toast.success(pasteSummary(result.data));
         setRangeOpen(false);
@@ -232,12 +234,12 @@ export function ShiftCalendar({ staff }: { staff: StaffMember[] }) {
     }
     if (view === "month") {
       // A day of the month: default hours, adjusted in the dialog.
-      return setDraft(newDraft(dateKey, DEFAULT_START, DEFAULT_END, "#ea580c"));
+      return setDraft(newDraft(dateKey, DEFAULT_START, DEFAULT_END, "#1d4ed8"));
     }
     // Week/day: a single click on an hour only focuses that day; sweeping
     // over the hours opens the dialog with them.
     if (slot.action !== "select") return;
-    setDraft(newDraft(dateKey, toHHMM(slot.start), toHHMM(slot.end), "#ea580c"));
+    setDraft(newDraft(dateKey, toHHMM(slot.start), toHHMM(slot.end), "#1d4ed8"));
   }
 
   function moveOrResize({ event, start, end, isAllDay }: EventInteractionArgs<ShiftEvent>, resize: boolean) {
@@ -260,7 +262,7 @@ export function ShiftCalendar({ staff }: { staff: StaffMember[] }) {
     // Optimistic: the shift moves at once; reloaded (or reverted) after.
     setData((d) => d && { ...d, shifts: d.shifts.map((x) => (x.id === next.id ? next : x)) });
     startTransition(async () => {
-      const result = await updateShift({ ...next, note: next.note ?? "" });
+      const result = await safeAction(() => updateShift({ ...next, note: next.note ?? "" }));
       if (!result.ok) toast.error(result.error);
       reload();
     });
@@ -276,13 +278,13 @@ export function ShiftCalendar({ staff }: { staff: StaffMember[] }) {
     const endTime = wholeDay ? DEFAULT_END : toHHMM(addMinutes(s, DEFAULT_MINUTES));
     const workDate = toDateKey(s);
     startTransition(async () => {
-      const result = await createShift({
+      const result = await safeAction(() => createShift({
         userId: person.id,
         workDate,
         startTime,
         endTime,
         color: colorFor(person.id),
-      });
+      }));
       if (!result.ok) return void toast.error(result.error);
       toast.success(`Turno de ${person.name} agregado (${startTime}–${endTime})`);
       setFocusedDate(workDate);
@@ -307,7 +309,7 @@ export function ShiftCalendar({ staff }: { staff: StaffMember[] }) {
         endTime: DEFAULT_END,
         toleranceMin: 0,
         earlyMin: 0,
-        color: dragged ? colorFor(dragged.id) : "#ea580c",
+        color: dragged ? colorFor(dragged.id) : "#1d4ed8",
         note: null,
       },
     };
@@ -364,7 +366,7 @@ export function ShiftCalendar({ staff }: { staff: StaffMember[] }) {
               disabled={!selected}
               onClick={() => selected && setDraft(draftFromShift(selected))}
             >
-              <PencilIcon />
+              <SquarePenIcon />
               Editar
             </Button>
             <Button
@@ -461,7 +463,7 @@ export function ShiftCalendar({ staff }: { staff: StaffMember[] }) {
             })}
             components={{ event: ShiftEventLabel }}
             tooltipAccessor={(event) =>
-              `${event.person?.name ?? "Personal retirado"} · ${event.shift.startTime}–${event.shift.endTime} (${Math.round(shiftMinutes(event.shift.startTime, event.shift.endTime) / 6) / 10} h)`
+              `${event.person?.name ?? "Personal retirado"} · ${event.shift.startTime}–${event.shift.endTime} (${formatDuration(shiftMinutes(event.shift.startTime, event.shift.endTime))})`
             }
           />
         </div>

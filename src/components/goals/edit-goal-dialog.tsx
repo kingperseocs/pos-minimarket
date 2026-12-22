@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { goalMonthName } from "./goal-copy";
+import { safeAction } from "@/lib/safe-action";
 
 const QUICK_AMOUNTS = [10000, 15000, 20000, 30000];
 
@@ -44,13 +45,13 @@ export function EditGoalDialog({
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     startTransition(async () => {
-      const result = await setMonthlyGoal({ month: target, amount });
+      const result = await safeAction(() => setMonthlyGoal({ month: target, amount }));
       if (!result.ok) {
         toast.error(result.error);
         return;
       }
       toast.success(`Meta de ${goalMonthName(target)} guardada`, {
-        description: "El perrito ya sabe a dónde correr.",
+        description: "El cohete ya sabe a dónde volar.",
       });
       onOpenChange(false);
     });

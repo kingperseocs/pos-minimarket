@@ -5,6 +5,7 @@ import { DAY_STATUS_LABELS, WEEKDAY_LABELS, weekdayOf } from "@/domain/services/
 import { storeDateKey, STORE_TIME_ZONE } from "@/domain/value-objects/store-time";
 import { userWithPermission } from "@/infrastructure/auth/guards";
 import { attendanceDeps } from "@/infrastructure/deps";
+import { csvCell } from "@/lib/csv";
 import { parseDateRange } from "@/lib/date-range";
 
 // Up to a year at once: enough for any payroll, bounded for the server.
@@ -17,12 +18,6 @@ const timeFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: STORE_TIME_ZONE,
 });
 const time = (value: Date | null | undefined) => (value ? timeFormat.format(value) : "");
-
-// Semicolon-separated with a BOM: opens directly in Excel set to Spanish.
-function csvCell(value: string | number) {
-  const text = String(value);
-  return /[";\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
 
 // Day-by-day attendance of the range (one person or everyone), for payroll.
 export async function GET(request: Request) {

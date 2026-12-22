@@ -28,8 +28,8 @@ const ITEMS: { icon: LucideIcon; label: string; text: string }[] = [
   },
   {
     icon: WalletIcon,
-    label: "Caja abierta",
-    text: "Tu caja del turno: registra entradas o salidas de dinero y ciérrala al terminar.",
+    label: "Abierta desde…",
+    text: "Arriba, junto a la meta: la hora en que abriste tu caja. Registra entradas o salidas de dinero con sus botones y ciérrala con «Cerrar caja» al terminar.",
   },
   {
     icon: CalendarClockIcon,

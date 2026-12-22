@@ -1,6 +1,8 @@
+import { displayLocationName } from "@/domain/services/location-display";
 import { CalendarClockIcon } from "lucide-react";
 import Link from "next/link";
 import { ExpiryBadge, formatExpiry } from "@/components/expiry-badge";
+import { ExpiryHelp } from "@/components/expiry-help";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -44,6 +46,7 @@ export function ExpiringLotsPanel({
         <CardTitle className="flex items-center gap-2">
           <CalendarClockIcon className="size-5 text-amber-600" />
           Por vencer
+          <ExpiryHelp />
           {lots.length > 0 && (
             <Badge variant="outline" className="tabular-nums">
               {lots.length}
@@ -76,7 +79,7 @@ export function ExpiringLotsPanel({
                     </Link>
                   )}
                   <div className="text-xs text-muted-foreground">
-                    {lot.quantity} und en {lot.locationName} · vence{" "}
+                    {lot.quantity} und en {displayLocationName(lot.locationName)} · vence{" "}
                     {formatExpiry(lot.expiresAt)}
                   </div>
                 </div>

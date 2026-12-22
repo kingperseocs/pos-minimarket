@@ -9,9 +9,9 @@ export const USER_ROLE_LABELS: Record<UserRole, string> = {
 };
 
 export const USER_ROLE_DESCRIPTIONS: Record<UserRole, string> = {
-  admin: "Puede hacer todo: administrar, vender en caja y trabajar en el almacén.",
+  admin: "Puede hacer todo: administrar, vender en caja y trabajar en Almacén-Home.",
   cashier: "Solo vende en caja.",
-  warehouse: "Ingresa mercadería al Almacén y la traslada a la Tienda.",
+  warehouse: "Ingresa mercadería a Almacén-Home y la traslada a los puntos de venta.",
 };
 
 // What each area of the system needs:
@@ -45,6 +45,9 @@ export interface User {
   username: string;
   role: UserRole;
   isActive: boolean;
+  // When the record was created / last edited (for the Excel reports).
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 // Includes passwordHash — only the auth use case needs this; never expose

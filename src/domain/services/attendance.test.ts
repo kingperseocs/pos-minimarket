@@ -10,7 +10,6 @@ import {
   computeEarlyLeave,
   computeLateMinutes,
   dateKeysBetween,
-  formatMinutes,
   isOffSchedule,
   monthGrid,
   monthRange,
@@ -324,10 +323,5 @@ describe("calendar helpers", () => {
     assert.deepEqual(weeks[0], [null, null, null, "2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04"]);
     assert.equal(weeks.flat().filter(Boolean).length, 31);
     assert.ok(weeks.every((week) => week.length === 7));
-  });
-
-  it("formatMinutes", () => {
-    assert.equal(formatMinutes(485), "8 h 05 min");
-    assert.equal(formatMinutes(42), "42 min");
   });
 });

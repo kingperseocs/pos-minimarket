@@ -48,6 +48,9 @@ export interface Worker {
   // YYYY-MM-DD. Null for workers registered before it was asked: no birthday
   // gift until the admin fills it in.
   birthDate: string | null;
+  // Photo of the airport badge in the private bucket; null on workers
+  // registered before it was asked.
+  badgePhotoKey: string | null;
   status: WorkerStatus;
   pendingReason: WorkerPendingReason | null;
   pointsBalance: number;
@@ -77,4 +80,18 @@ export interface WorkerPurchase {
   pointsRedeemed: number;
   redeemTotal: number;
   auditFlags: string[];
+}
+
+// Badge photos (fotocheck) live under this folder of the private bucket.
+export const WORKER_BADGE_PREFIX = "workers/";
+
+const BADGE_KEY_PATTERN = /^workers\/[0-9a-f-]{36}\.(?:jpg|png|webp)$/;
+
+export function isBadgePhotoKey(key: string): boolean {
+  return BADGE_KEY_PATTERN.test(key);
+}
+
+// Where the browser reads it (through the POS, never the bucket directly).
+export function badgePhotoUrl(key: string | null | undefined): string | null {
+  return key && isBadgePhotoKey(key) ? `/api/images/${key}` : null;
 }

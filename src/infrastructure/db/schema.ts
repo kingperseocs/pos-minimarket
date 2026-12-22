@@ -65,7 +65,9 @@ export const loyaltyMovementTypeEnum = pgEnum("loyalty_movement_type", [
   "redeem",
 ]);
 
-export const locationKindEnum = pgEnum("location_kind", ["warehouse", "store"]);
+// warehouse: the Almacén (doesn't sell); store: the kiosk with the till;
+// vending: a vending machine somewhere in the city.
+export const locationKindEnum = pgEnum("location_kind", ["warehouse", "store", "vending"]);
 export const cashShiftStatusEnum = pgEnum("cash_shift_status", [
   "open",
   "closed",
@@ -80,6 +82,27 @@ export const countItemStatusEnum = pgEnum("count_item_status", [
   "pending",
   "approved",
   "rejected",
+]);
+
+// A transfer to the kiosk travels until the cashier checks what arrived;
+// transfers to vending machines (no cashier) are received on dispatch.
+export const transferStatusEnum = pgEnum("transfer_status", [
+  "in_transit",
+  "received",
+  "received_with_shortage",
+]);
+// Why fewer units arrived than were dispatched.
+export const transferShortageReasonEnum = pgEnum("transfer_shortage_reason", [
+  "lost",
+  "damaged",
+  "other",
+]);
+// What the admin decided about a shortage.
+export const transferShortageStatusEnum = pgEnum("transfer_shortage_status", [
+  "open",
+  "written_off", // lost: the store assumes it
+  "found_store", // turned up at the kiosk after all
+  "returned_warehouse", // went back to the Almacén
 ]);
 
 // What happened with units that didn't match the invoice.
@@ -110,9 +133,42 @@ export const stockMovementTypeEnum = pgEnum("stock_movement_type", [
   "waste",
   "supplier_return",
 ]);
+// What moved units on the kiosk's counter (mostrador): the cashier putting
+// them out or back, sales, voided sales, and corrections when the kiosk's
+// total drops under what the counter held (counts, waste, returns).
+export const counterMovementTypeEnum = pgEnum("counter_movement_type", [
+  "to_counter",
+  "to_backroom",
+  "sale",
+  "sale_void",
+  "adjustment",
+]);
 // How a line's product was identified (barcode reader or by hand); null on
 // lines recorded before the reader existed.
 export const captureSourceEnum = pgEnum("capture_source", ["scan", "manual"]);
+
+// Electronic invoicing (the billing engine "motor" issues to SUNAT). A
+// proforma is internal: numbered by the POS, never sent to the motor.
+export const saleDocumentTypeEnum = pgEnum("sale_document_type", [
+  "boleta",
+  "factura",
+  "proforma",
+]);
+// POS-side lifecycle of a sale's document (the outbox). The SUNAT verdict is
+// in motor_status: an "issued" document can still be PENDIENTE at SUNAT.
+export const saleDocumentStatusEnum = pgEnum("sale_document_status", [
+  "queued", // waiting to be sent to the motor
+  "review", // not emitted automatically (discounts, gift, points, rounding…)
+  "sending", // locked by a worker right now
+  "issued", // the motor created it (has motor_id and number)
+  "failed", // the motor was unreachable or rejected the request
+  "voided", // annulled (baja / resumen diario)
+]);
+export const saleDocumentNoteKindEnum = pgEnum("sale_document_note_kind", [
+  "credit_note",
+  "debit_note",
+  "void",
+]);
 // Whether the supplier's invoice of a receipt was paid, and how.
 export const receiptPaymentStatusEnum = pgEnum("receipt_payment_status", [
   "pending",
@@ -221,6 +277,16 @@ export const categories = pgTable(
     // lots), and how many days before expiring they are flagged.
     tracksExpiry: boolean("tracks_expiry").notNull().default(false),
     expiryWarningDays: integer("expiry_warning_days").notNull().default(30),
+    // Units at or under which a product of this category is "por acabarse"
+    // (the Tienda and the Almacén, each on its own). Products may override.
+    minStock: integer("min_stock").notNull().default(5),
+    // At or under it the product is "crítico" (orange). Products may
+    // override; null = half the minimum.
+    criticalStock: integer("critical_stock"),
+    // Units the kiosk's counter (mostrador) should hold; under it the
+    // cashier is told to bring more from the backroom. Products may
+    // override; null = 1 (only when the counter runs out).
+    counterMin: integer("counter_min"),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -238,6 +304,12 @@ export const categories = pgTable(
       name: "categories_parent_fk",
     }),
     index("categories_parent_idx").on(table.parentId),
+    check("categories_min_stock_valid", sql`${table.minStock} >= 0`),
+    check("categories_counter_min_valid", sql`${table.counterMin} is null or ${table.counterMin} >= 0`),
+    check(
+      "categories_critical_stock_valid",
+      sql`${table.criticalStock} is null or (${table.criticalStock} >= 0 and ${table.criticalStock} < ${table.minStock})`,
+    ),
   ],
 );
 
@@ -271,16 +343,28 @@ export const products = pgTable(
     priceCost: numeric("price_cost", { precision: 12, scale: 4 }),
     // Deprecated: stock lives in stock_levels, per location.
     stockQuantity: integer("stock_quantity"),
-    // Set on the product's first stock count. Sales only move stock of
-    // tracked products, so untracked ones never go negative by accident.
+    // Set on the product's first receipt, count or sale. Every sale moves
+    // stock, so a product sold before its stock was loaded goes negative
+    // until it is counted.
     trackStock: boolean("track_stock").notNull().default(false),
     // Overrides the category's tracks_expiry; null = follow the category.
     tracksExpiry: boolean("tracks_expiry"),
+    // Overrides the category's min_stock; null = follow the category.
+    minStock: integer("min_stock"),
+    // Overrides the category's critical_stock; null = follow the category.
+    // Kept under the effective minimum by the application.
+    criticalStock: integer("critical_stock"),
+    // Overrides the category's counter_min; null = follow the category.
+    counterMin: integer("counter_min"),
     imageUrl: text("image_url"),
     // What one unit holds, from the supplier's catalog ("31.5 g"). Both or
     // neither. Informative: the till always sells whole units.
     netContent: numeric("net_content", { precision: 10, scale: 3 }),
     netContentUnit: text("net_content_unit"),
+    // SUNAT catalog 07: 10 gravado, 20 exonerado, 30 inafecto. 10 by default
+    // until the accountant confirms the Amazonía exemption (D-18); the
+    // global override in e_invoicing_settings can force one for all.
+    igvAffectation: text("igv_affectation").notNull().default("10"),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -289,7 +373,16 @@ export const products = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (table) => [index("products_category_id_idx").on(table.categoryId)],
+  (table) => [
+    index("products_category_id_idx").on(table.categoryId),
+    check(
+      "products_igv_affectation_valid",
+      sql`${table.igvAffectation} in ('10', '20', '30')`,
+    ),
+    check("products_min_stock_valid", sql`${table.minStock} is null or ${table.minStock} >= 0`),
+    check("products_critical_stock_valid", sql`${table.criticalStock} is null or ${table.criticalStock} >= 0`),
+    check("products_counter_min_valid", sql`${table.counterMin} is null or ${table.counterMin} >= 0`),
+  ],
 );
 
 // Bulk packagings of a product (Display = 24 units, Caja = 6 Displays). A
@@ -351,6 +444,14 @@ export const suppliers = pgTable("suppliers", {
   // Who to call about expired, missing or damaged goods.
   claimsContactName: text("claims_contact_name"),
   claimsPhone: text("claims_phone"),
+  // Weekdays the store places its order with the supplier (0 = Sunday … 6).
+  orderDays: integer("order_days")
+    .array()
+    .notNull()
+    .default(sql`'{}'::integer[]`),
+  // Usual window to place the order, "HH:MM" in store time.
+  orderTimeFrom: text("order_time_from"),
+  orderTimeTo: text("order_time_to"),
   // Weekdays the order is delivered to the store (0 = Sunday … 6).
   deliveryDays: integer("delivery_days")
     .array()
@@ -362,8 +463,9 @@ export const suppliers = pgTable("suppliers", {
   // Who brings the goods.
   driverName: text("driver_name"),
   driverPhone: text("driver_phone"),
-  // Payment: Yape/Plin (with its number) and credit (with its days). Bank
-  // accounts live in supplier_bank_accounts.
+  // Payment: banks it takes (free text, "BCP, BBVA"), Yape/Plin (with its
+  // number) and credit (with its days).
+  banks: text("banks"),
   acceptsYapePlin: boolean("accepts_yape_plin").notNull().default(false),
   yapePlinPhone: text("yape_plin_phone"),
   givesCredit: boolean("gives_credit").notNull().default(false),
@@ -379,26 +481,6 @@ export const suppliers = pgTable("suppliers", {
     .notNull()
     .defaultNow(),
 });
-
-// Bank accounts to pay a supplier by transfer. None = "no tiene cuentas".
-export const supplierBankAccounts = pgTable(
-  "supplier_bank_accounts",
-  {
-    id: integer("id_supplier_bank_account")
-      .primaryKey()
-      .generatedByDefaultAsIdentity(),
-    supplierId: integer("id_supplier")
-      .notNull()
-      .references(() => suppliers.id, { onDelete: "cascade" }),
-    bank: text("bank").notNull(),
-    accountNumber: text("account_number").notNull(),
-    // Código de cuenta interbancario (20 digits), optional.
-    cci: text("cci"),
-    // Order typed in the form.
-    sortOrder: integer("sort_order").notNull().default(0),
-  },
-  (table) => [index("supplier_bank_accounts_supplier_idx").on(table.supplierId)],
-);
 
 // Which categories each supplier delivers. Many-to-many: one supplier can
 // bring several categories, and one category comes from several suppliers.
@@ -433,6 +515,9 @@ export const workers = pgTable(
     company: text("company").notNull(),
     // For the birthday gift. Null on workers registered before it was asked.
     birthDate: date("birth_date", { mode: "string" }),
+    // Photo of the airport badge (fotocheck), "workers/<uuid>.<ext>" in the
+    // private bucket. Null on workers registered before it was asked.
+    badgePhotoKey: text("badge_photo_key"),
     status: workerStatusEnum("status").notNull().default("pending"),
     pendingReason: workerPendingReasonEnum("pending_reason").default("new"),
     // Denormalized sum of loyalty_ledger, updated in the same transaction.
@@ -851,6 +936,11 @@ export const saleItems = pgTable("sale_items", {
   discountAmount: numeric("discount_amount", { precision: 10, scale: 2 })
     .notNull()
     .default("0"),
+  // The percentage this line took and the option it came from (snapshot):
+  // the sale's, or another one the cashier picked for this product. Null /
+  // 0 without discount and on sales from before per-line percentages.
+  promoDiscountId: integer("id_promo_discount").references(() => promoDiscounts.id),
+  promoDiscountPercent: integer("promo_discount_percent").notNull().default(0),
   // Given away whole: the birthday gift (one unit), or on older sales an
   // admin-approved courtesy.
   isGift: boolean("is_courtesy").notNull().default(false),
@@ -865,10 +955,45 @@ export const locations = pgTable("locations", {
   name: text("name").notNull().unique(),
   kind: locationKindEnum("kind").notNull(),
   isActive: boolean("is_active").notNull().default(true),
+  description: text("description"),
+  address: text("address"),
+  reference: text("reference"),
+  mapsUrl: text("maps_url"),
+  latitude: numeric("latitude", { precision: 9, scale: 6 }),
+  longitude: numeric("longitude", { precision: 9, scale: 6 }),
+  // The machine as the supplier's platform knows it (for its APIs later).
+  machineCode: text("machine_code"),
+  machineModel: text("machine_model"),
+  machineChannels: integer("machine_channels"),
+  contactName: text("contact_name"),
+  contactPhone: text("contact_phone"),
+  restockHours: text("restock_hours"),
+  sortOrder: integer("sort_order").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }),
 });
+
+// Up to three photos of each point (position 0 is the cover).
+export const locationPhotos = pgTable(
+  "location_photos",
+  {
+    id: integer("id_photo").primaryKey().generatedByDefaultAsIdentity(),
+    locationId: integer("id_location")
+      .notNull()
+      .references(() => locations.id, { onDelete: "cascade" }),
+    imageKey: text("image_key").notNull(),
+    position: integer("position").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("location_photos_position_idx").on(table.locationId, table.position),
+    check("location_photos_position_check", sql`${table.position} between 0 and 2`),
+  ],
+);
 
 // Kardex: stock is never edited, every change is an append-only row. The
 // unique key makes a retried sync (same sale, same product) a no-op.
@@ -1121,7 +1246,9 @@ export const stockCountItems = pgTable(
 
 // Units moved between locations (Almacén → Tienda). Lots travel with them,
 // soonest expiry first.
-export const stockTransfers = pgTable("stock_transfers", {
+export const stockTransfers = pgTable(
+  "stock_transfers",
+  {
   id: integer("id_transfer").primaryKey().generatedByDefaultAsIdentity(),
   uuid: uuid("uuid").notNull().unique().defaultRandom(),
   fromLocationId: integer("id_from_location")
@@ -1135,18 +1262,121 @@ export const stockTransfers = pgTable("stock_transfers", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+  // Older transfers moved the units at once: they count as received.
+  status: transferStatusEnum("status").notNull().default("received"),
+  receivedBy: integer("id_received_by").references(() => users.id),
+  receivedAt: timestamp("received_at", { withTimezone: true }),
+  receiveNote: text("receive_note"),
+},
+(table) => [index("stock_transfers_status_idx").on(table.status)],
+);
 
-export const stockTransferItems = pgTable("stock_transfer_items", {
-  id: integer("id_transfer_item").primaryKey().generatedByDefaultAsIdentity(),
-  transferId: integer("id_transfer")
+export const stockTransferItems = pgTable(
+  "stock_transfer_items",
+  {
+    id: integer("id_transfer_item").primaryKey().generatedByDefaultAsIdentity(),
+    transferId: integer("id_transfer")
+      .notNull()
+      .references(() => stockTransfers.id, { onDelete: "cascade" }),
+    productId: integer("id_product")
+      .notNull()
+      .references(() => products.id),
+    // Dispatched from the Almacén.
+    units: integer("units").notNull(),
+    captureSource: captureSourceEnum("capture_source"),
+    // What the cashier counted; null while in transit.
+    receivedUnits: integer("received_units"),
+    shortageReason: transferShortageReasonEnum("shortage_reason"),
+    shortageStatus: transferShortageStatusEnum("shortage_status"),
+    resolvedBy: integer("id_resolved_by").references(() => users.id),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (table) => [
+    check(
+      "stock_transfer_items_received_valid",
+      sql`${table.receivedUnits} is null or (${table.receivedUnits} >= 0 and ${table.receivedUnits} <= ${table.units})`,
+    ),
+  ],
+);
+
+// The admin asks the Almacén for what the kiosk (or a machine) needs; the
+// warehouse keeper dispatches it as a transfer, which links back here.
+export const transferRequestStatusEnum = pgEnum("transfer_request_status", [
+  "pending",
+  "dispatched",
+  "cancelled",
+]);
+
+// How soon the kiosk needs it: the Almacén prepares high ones first.
+export const transferRequestPriorityEnum = pgEnum("transfer_request_priority", [
+  "high",
+  "medium",
+  "low",
+]);
+
+export const transferRequests = pgTable(
+  "transfer_requests",
+  {
+    id: integer("id_transfer_request").primaryKey().generatedByDefaultAsIdentity(),
+    toLocationId: integer("id_to_location")
+      .notNull()
+      .references(() => locations.id),
+    note: text("note"),
+    status: transferRequestStatusEnum("status").notNull().default("pending"),
+    priority: transferRequestPriorityEnum("priority").notNull().default("medium"),
+    requestedBy: integer("id_requested_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    // The transfer that fulfilled it (one dispatch may close several).
+    transferId: integer("id_transfer").references(() => stockTransfers.id),
+    closedBy: integer("id_closed_by").references(() => users.id),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("transfer_requests_status_idx").on(table.status),
+    index("transfer_requests_transfer_idx").on(table.transferId),
+  ],
+);
+
+export const transferRequestItems = pgTable(
+  "transfer_request_items",
+  {
+    id: integer("id_transfer_request_item").primaryKey().generatedByDefaultAsIdentity(),
+    requestId: integer("id_transfer_request")
+      .notNull()
+      .references(() => transferRequests.id, { onDelete: "cascade" }),
+    productId: integer("id_product")
+      .notNull()
+      .references(() => products.id),
+    // Always the total in units: what is checked against the Almacén.
+    units: integer("units").notNull(),
+    // How the admin asked for it ("2 Cajas"); null = in units.
+    presentationId: integer("id_presentation"),
+    quantity: integer("quantity"),
+  },
+  (table) => [
+    check("transfer_request_items_units_positive", sql`${table.units} > 0`),
+    // Named explicitly: the generated name exceeds Postgres' 63 chars.
+    foreignKey({
+      name: "transfer_request_items_presentation_fk",
+      columns: [table.presentationId],
+      foreignColumns: [productPresentations.id],
+    }),
+    check(
+      "transfer_request_items_presentation_qty",
+      sql`(${table.presentationId} IS NULL) = (${table.quantity} IS NULL) AND (${table.quantity} IS NULL OR ${table.quantity} > 0)`,
+    ),
+  ],
+);
+
+// Dated lots that left the Almacén with an item, waiting to enter the
+// destination when the cashier receives it.
+export const stockTransferLots = pgTable("stock_transfer_lots", {
+  id: integer("id_transfer_lot").primaryKey().generatedByDefaultAsIdentity(),
+  transferItemId: integer("id_transfer_item")
     .notNull()
-    .references(() => stockTransfers.id, { onDelete: "cascade" }),
-  productId: integer("id_product")
-    .notNull()
-    .references(() => products.id),
-  units: integer("units").notNull(),
-  captureSource: captureSourceEnum("capture_source"),
+    .references(() => stockTransferItems.id, { onDelete: "cascade" }),
+  expiresAt: date("expires_at").notNull(),
+  quantity: integer("quantity").notNull(),
 });
 
 // Denormalized sum of stock_movements per product and location, updated in
@@ -1161,11 +1391,49 @@ export const stockLevels = pgTable(
       .notNull()
       .references(() => locations.id),
     quantity: integer("quantity").notNull().default(0),
+    // Of quantity, the units on the kiosk's counter (mostrador), the only
+    // ones the till sells; the rest waits in the backroom. Always 0 at the
+    // Almacén and the machines.
+    counterQuantity: integer("counter_quantity").notNull().default(0),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
-  (table) => [primaryKey({ columns: [table.productId, table.locationId] })],
+  (table) => [
+    primaryKey({ columns: [table.productId, table.locationId] }),
+    check(
+      "stock_levels_counter_valid",
+      sql`${table.counterQuantity} >= 0 and ${table.counterQuantity} <= greatest(${table.quantity}, 0)`,
+    ),
+  ],
+);
+
+// Kardex of the kiosk's counter (mostrador): every change of what is on
+// display, with the balance after it, who did it and why.
+export const counterMovements = pgTable(
+  "counter_movements",
+  {
+    id: integer("id_counter_movement").primaryKey().generatedByDefaultAsIdentity(),
+    productId: integer("id_product")
+      .notNull()
+      .references(() => products.id),
+    locationId: integer("id_location")
+      .notNull()
+      .references(() => locations.id),
+    type: counterMovementTypeEnum("type").notNull(),
+    qtyDelta: integer("qty_delta").notNull(),
+    balanceAfter: integer("balance_after").notNull(),
+    // The stock movement that caused it (sale, void, count…); null for the
+    // cashier's own moves.
+    stockMovementId: integer("id_stock_movement").references(() => stockMovements.id),
+    note: text("note"),
+    actorId: integer("id_actor").references(() => users.id),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index("counter_movements_product_idx").on(table.productId, table.occurredAt)],
 );
 
 // Points ledger: every movement is a row, so the balance can always be
@@ -1212,6 +1480,9 @@ export const auditEvents = pgTable(
       .notNull()
       .default({}),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    // Where the request came from (x-forwarded-for); null for events synced
+    // from the till without a request of their own, and for older rows.
+    ip: text("ip"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -1285,3 +1556,165 @@ export const saleItemsRelations = relations(saleItems, ({ one }) => ({
     references: [products.id],
   }),
 }));
+
+// The electronic document (boleta / factura) of a sale, and the outbox that
+// gets it issued by the motor. Created in the same transaction as the sale,
+// so no sale is left without one. One per sale.
+export const saleDocuments = pgTable(
+  "sale_documents",
+  {
+    id: integer("id_sale_document").primaryKey().generatedByDefaultAsIdentity(),
+    saleId: integer("id_sale")
+      .notNull()
+      .unique()
+      .references(() => sales.id, { onDelete: "cascade" }),
+    saleUuid: uuid("sale_uuid").notNull().unique(),
+    docType: saleDocumentTypeEnum("doc_type").notNull(),
+    series: text("series").notNull(),
+    // SUNAT catalog 06: 0 none ("clientes varios"), 1 DNI, 6 RUC.
+    customerDocType: text("customer_doc_type").notNull().default("0"),
+    customerDocNumber: text("customer_doc_number"),
+    customerName: text("customer_name"),
+    customerAddress: text("customer_address"),
+    status: saleDocumentStatusEnum("status").notNull().default("queued"),
+    reviewReasons: text("review_reasons")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    // Filled once the motor answers.
+    motorId: uuid("motor_id"),
+    number: text("number"),
+    motorStatus: text("motor_status"),
+    sunatCode: integer("sunat_code"),
+    sunatDescription: text("sunat_description"),
+    // Sent as Idempotency-Key: the sale uuid; uuid:rN after a manual reissue.
+    idempotencyKey: text("idempotency_key").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    lastError: text("last_error"),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    // A worker holds the row until then (two tills never send it twice).
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    issuedAt: timestamp("issued_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("sale_documents_status_next_idx").on(table.status, table.nextAttemptAt),
+    index("sale_documents_created_idx").on(table.createdAt),
+    check(
+      "sale_documents_customer_doc_type_valid",
+      sql`${table.customerDocType} in ('0', '1', '6')`,
+    ),
+  ],
+);
+
+// Credit notes, debit notes and annulments issued on a sale's document.
+export const saleDocumentNotes = pgTable(
+  "sale_document_notes",
+  {
+    id: integer("id_sale_document_note")
+      .primaryKey()
+      .generatedByDefaultAsIdentity(),
+    saleDocumentId: integer("id_sale_document")
+      .notNull()
+      .references(() => saleDocuments.id, { onDelete: "cascade" }),
+    kind: saleDocumentNoteKindEnum("kind").notNull(),
+    // For notes, the note itself; for a void, the batch (RA/RC) id.
+    motorId: uuid("motor_id"),
+    number: text("number"),
+    reasonCode: text("reason_code"),
+    reasonText: text("reason_text").notNull(),
+    motorStatus: text("motor_status"),
+    createdBy: integer("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index("sale_document_notes_document_idx").on(table.saleDocumentId)],
+);
+
+// Invoicing settings: a single row (id 1).
+export const eInvoicingSettings = pgTable(
+  "e_invoicing_settings",
+  {
+    id: integer("id").primaryKey().default(1),
+    boletaSeries: text("boleta_series").notNull().default("B001"),
+    facturaSeries: text("factura_series").notNull().default("F001"),
+    proformaSeries: text("proforma_series").notNull().default("P001"),
+    creditNoteBoletaSeries: text("credit_note_boleta_series")
+      .notNull()
+      .default("BC01"),
+    creditNoteFacturaSeries: text("credit_note_factura_series")
+      .notNull()
+      .default("FC01"),
+    debitNoteBoletaSeries: text("debit_note_boleta_series")
+      .notNull()
+      .default("BD01"),
+    debitNoteFacturaSeries: text("debit_note_factura_series")
+      .notNull()
+      .default("FD01"),
+    // When set, every line uses it instead of the product's affectation.
+    globalIgvOverride: text("global_igv_override"),
+    // Emergency switch: false keeps documents queued without sending them.
+    autoEmitEnabled: boolean("auto_emit_enabled").notNull().default(true),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check("e_invoicing_settings_single_row", sql`${table.id} = 1`),
+    check(
+      "e_invoicing_settings_override_valid",
+      sql`${table.globalIgvOverride} is null or ${table.globalIgvOverride} in ('10', '20', '30')`,
+    ),
+  ],
+);
+
+export const saleDocumentsRelations = relations(saleDocuments, ({ one, many }) => ({
+  sale: one(sales, {
+    fields: [saleDocuments.saleId],
+    references: [sales.id],
+  }),
+  notes: many(saleDocumentNotes),
+}));
+
+export const saleDocumentNotesRelations = relations(saleDocumentNotes, ({ one }) => ({
+  document: one(saleDocuments, {
+    fields: [saleDocumentNotes.saleDocumentId],
+    references: [saleDocuments.id],
+  }),
+}));
+
+// Telegram notices already sent, so each one goes out once per change of
+// state: "stock:<product>:<location>" (low, critical, out) or "lot:<id>"
+// (soon, expired). A key is deleted when the problem is solved, re-arming it.
+// The Telegram group's topics the bot created (🚨 Alertas, 📦 Recepciones…):
+// the thread each kind of message goes to.
+export const telegramTopics = pgTable("telegram_topics", {
+  key: text("key").primaryKey(),
+  threadId: integer("thread_id").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const notificationsSent = pgTable(
+  "notifications_sent",
+  {
+    key: text("key").primaryKey(),
+    state: text("state").notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "notifications_sent_state_valid",
+      sql`${table.state} in ('low', 'critical', 'out', 'soon', 'expired')`,
+    ),
+  ],
+);

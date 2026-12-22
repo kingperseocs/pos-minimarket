@@ -25,7 +25,9 @@ export type CountReason =
   | "expiring"
   | "fast_moving"
   | "recently_received"
-  | "not_counted_lately";
+  | "not_counted_lately"
+  // Added by whoever counts (never suggested by the system).
+  | "added";
 
 export const COUNT_REASON_LABELS: Record<CountReason, string> = {
   negative: "El sistema dice que no hay",
@@ -34,6 +36,7 @@ export const COUNT_REASON_LABELS: Record<CountReason, string> = {
   fast_moving: "Se mueve mucho",
   recently_received: "Llegó mercadería hace poco",
   not_counted_lately: "Hace tiempo que no se cuenta",
+  added: "Agregado por ti",
 };
 
 export interface CountSuggestion {

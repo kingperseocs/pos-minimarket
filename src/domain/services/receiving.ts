@@ -117,7 +117,7 @@ export function checkTransfer(available: number, requested: number) {
   }
   if (requested > available) {
     throw new ValidationError(
-      `Solo hay ${Math.max(0, available)} unidades en el Almacén y quieres trasladar ${requested}`,
+      `Solo hay ${Math.max(0, available)} unidades en Almacén-Home y quieres trasladar ${requested}`,
     );
   }
 }

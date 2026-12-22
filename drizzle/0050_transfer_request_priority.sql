@@ -1,0 +1,2 @@
+CREATE TYPE "public"."transfer_request_priority" AS ENUM('high', 'medium', 'low');--> statement-breakpoint
+ALTER TABLE "transfer_requests" ADD COLUMN "priority" "transfer_request_priority" DEFAULT 'medium' NOT NULL;

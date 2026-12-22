@@ -1,4 +1,4 @@
-export type LocationKind = "warehouse" | "store";
+export type LocationKind = "warehouse" | "store" | "vending";
 
 export interface Location {
   id: number;
@@ -7,9 +7,13 @@ export interface Location {
 }
 
 export const LOCATION_KIND_LABELS: Record<LocationKind, string> = {
-  warehouse: "Almacén",
-  store: "Tienda",
+  warehouse: "Almacén-Home",
+  store: "Quiosco",
+  vending: "Máquina expendedora",
 };
+
+// Where products are sold (the Almacén only keeps them).
+export const isPointOfSale = (kind: LocationKind) => kind !== "warehouse";
 
 export type StockMovementType =
   | "opening"
@@ -33,6 +37,42 @@ export const STOCK_MOVEMENT_LABELS: Record<StockMovementType, string> = {
   waste: "Merma",
   supplier_return: "Devolución a proveedor",
 };
+
+// What moved units on the kiosk's counter (mostrador).
+export type CounterMovementType = "to_counter" | "to_backroom" | "sale" | "sale_void" | "adjustment";
+
+export const COUNTER_MOVEMENT_LABELS: Record<CounterMovementType, string> = {
+  to_counter: "Pasó al mostrador",
+  to_backroom: "Volvió al depósito",
+  sale: "Venta",
+  sale_void: "Venta anulada",
+  adjustment: "Ajuste",
+};
+
+// One row of the counter's kardex.
+export interface CounterMovement {
+  id: number;
+  productId: number;
+  productName: string;
+  type: CounterMovementType;
+  qtyDelta: number;
+  balanceAfter: number;
+  note: string | null;
+  actorName: string | null;
+  occurredAt: Date;
+}
+
+// A product at the kiosk split into counter and backroom, with its counter
+// minimum (product's, else its category's, else 1).
+export interface CounterStock {
+  productId: number;
+  productName: string;
+  categoryName: string;
+  barcode: string | null;
+  total: number;
+  counter: number;
+  counterMin: number;
+}
 
 // One row of the Kardex: what moved, where, why and who did it.
 export interface StockMovement {
@@ -70,6 +110,17 @@ export interface ProductStock {
   tracksExpiry: boolean;
   // The category's warning window, in days.
   expiryWarningDays: number;
+  categoryId: number;
+  // Effective "por acabarse" threshold (the product's or its category's).
+  minStock: number;
+  // Effective "crítico" level (the product's, its category's, or half the minimum).
+  criticalStock: number;
+  // What the product itself sets (null = follow the category) and what the
+  // category sets, for the "Niveles de stock" screen.
+  minStockOverride: number | null;
+  criticalStockOverride: number | null;
+  categoryMinStock: number;
+  categoryCriticalStock: number | null;
   lots: StockLot[];
 }
 

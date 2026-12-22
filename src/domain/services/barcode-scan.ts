@@ -49,3 +49,42 @@ export function buildBarcodeIndex(entries: {
 export function normalizeScannedCode(raw: string): string {
   return raw.trim().replace(/\s+/g, "");
 }
+
+// GS1 check digit of EAN-8, UPC-A (12), EAN-13 and ITF-14: weights 3,1,3…
+// from the right, excluding the check digit itself. A camera can misread a
+// bar; a wrong check digit means the read is not trusted.
+export function hasValidCheckDigit(code: string): boolean {
+  if (!/^(\d{8}|\d{12,14})$/.test(code)) return false;
+  const digits = code.split("").map(Number);
+  const check = digits.pop()!;
+  const sum = digits
+    .reverse()
+    .reduce((total, digit, i) => total + digit * (i % 2 === 0 ? 3 : 1), 0);
+  return (10 - (sum % 10)) % 10 === check;
+}
+
+// The camera sees the same pack ~10 times a second: the same code counts
+// again only after this pause (hold it in front = one scan; move it away and
+// back = another).
+export const CAMERA_REPEAT_MS = 1500;
+
+// Codes the camera may hand over: GS1 codes with a valid check digit, or the
+// store's own short labels (Code 128, 6+ digits, no check digit).
+export function isTrustedCameraRead(code: string, format: string): boolean {
+  if (format === "code_128") return /^\d{6,14}$/.test(code);
+  return hasValidCheckDigit(code);
+}
+
+export type CameraReadState = { code: string; at: number } | null;
+
+// Whether a read is a new scan, and what to remember for the next one. A
+// different code always counts; the same one only after CAMERA_REPEAT_MS
+// without seeing it (each sighting keeps it "held").
+export function nextCameraRead(
+  last: CameraReadState,
+  code: string,
+  now: number,
+): { accept: boolean; state: CameraReadState } {
+  const held = last !== null && last.code === code && now - last.at < CAMERA_REPEAT_MS;
+  return { accept: !held, state: { code, at: now } };
+}

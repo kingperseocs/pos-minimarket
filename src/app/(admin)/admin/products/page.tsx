@@ -9,21 +9,16 @@ import { PageHeader } from "@/components/admin/page-header";
 import { EmptyState } from "@/components/empty-state";
 import {
   ClearFilters,
+  ExportButton,
   FilterBar,
   SearchFilter,
   SelectFilter,
   StatusFilter,
 } from "@/components/admin/table-filters";
-import { categoryAndChildren, groupCategories } from "@/domain/services/categories";
-import {
-  matchesQuery,
-  matchesStatus,
-  paramText,
-  parseId,
-  parseStatus,
-} from "@/lib/table-filters";
+import { groupCategories } from "@/domain/services/categories";
+import { filterProducts, parseProductFilters, type ProductFilters } from "@/lib/product-filters";
 
-type Filters = { q: string; categoryId: number | null; status: ReturnType<typeof parseStatus> };
+type Filters = ProductFilters;
 import {
   type CategoryOption,
   ProductForm,
@@ -37,6 +32,7 @@ import {
   presentationRepository,
   productRepository,
 } from "@/infrastructure/repositories";
+import { stockState, worstState } from "@/domain/services/stock-alert";
 
 async function ProductsContent({ filters }: { filters: Filters }) {
   const [products, categories, inventory, presentations] = await Promise.all([
@@ -49,6 +45,19 @@ async function ProductsContent({ filters }: { filters: Filters }) {
   const stockById = new Map(
     inventory.stock.map((s) => [s.productId, s.trackStock ? s.total : null]),
   );
+  // The worst of the Tienda and the Almacén against the product's levels.
+  const storeId = inventory.locations.find((l) => l.kind === "store")?.id;
+  const warehouseId = inventory.locations.find((l) => l.kind === "warehouse")?.id;
+  const stockStateById = new Map(
+    inventory.stock.map((s) => [
+      s.productId,
+      worstState(
+        ...[storeId, warehouseId]
+          .filter((id): id is number => id !== undefined)
+          .map((id) => stockState(s.byLocation[id] ?? 0, s.minStock, s.criticalStock)),
+      ),
+    ]),
+  );
 
   const options: CategoryOption[] = categories.map((c) => ({
     id: c.id,
@@ -57,25 +66,17 @@ async function ProductsContent({ filters }: { filters: Filters }) {
     icon: c.icon,
     isActive: c.isActive,
     tracksExpiry: c.tracksExpiry,
+    minStock: c.minStock,
+    criticalStock: c.criticalStock,
+    counterMin: c.counterMin,
   }));
-  // Unknown ids (stale link, deleted row) just show everything. A main
-  // category includes its subcategories.
-  const selected = options.find((c) => c.id === filters.categoryId) ?? null;
-  const inCategory = selected ? categoryAndChildren(options, selected.id) : null;
-  const codesOf = (productId: number) =>
-    presentations.filter((x) => x.productId === productId).map((x) => x.supplierCode);
-  const filtering = filters.q !== "" || selected !== null || filters.status !== null;
-  const visible = products.filter(
-    (p) =>
-      (inCategory === null || inCategory.has(p.categoryId)) &&
-      matchesStatus(filters.status, p.isActive) &&
-      matchesQuery(filters.q, p.name, p.barcode, p.description, ...codesOf(p.id)),
-  );
+  const { visible, filtering, categoryId } = filterProducts(products, options, presentations, filters);
+  const selected = options.find((c) => c.id === categoryId) ?? null;
 
   if (categories.length === 0) {
     return (
       <div className="flex flex-col gap-6">
-        <PageHeader title="Productos" description="Catálogo de tu tienda." />
+        <PageHeader title="Productos" description="Catálogo de Corpac-Hco." />
         <EmptyState
           icon={TagsIcon}
           title="Primero crea una categoría"
@@ -121,7 +122,7 @@ async function ProductsContent({ filters }: { filters: Filters }) {
         <EmptyState
           icon={PackageOpenIcon}
           title="Aún no hay productos"
-          description="Registra el primero con su precio de compra y de venta. Aparecerá en caja cuando tenga stock en la Tienda."
+          description="Registra el primero con su precio de compra y de venta. Aparecerá en caja cuando tenga stock en Corpac-Hco."
           action={
             <ProductForm
               categories={options}
@@ -152,6 +153,7 @@ async function ProductsContent({ filters }: { filters: Filters }) {
           />
           <StatusFilter />
           <ClearFilters href="/admin/products" active={filtering} />
+          <ExportButton href="/api/admin/products/export" disabled={visible.length === 0} />
         </FilterBar>
       )}
       {products.length > 0 && (
@@ -171,11 +173,16 @@ async function ProductsContent({ filters }: { filters: Filters }) {
             priceSale: p.priceSale.toString(),
             priceCost: p.priceCost === null ? null : p.priceCost.toString(),
             tracksExpiry: p.tracksExpiryOverride,
+            minStock: p.minStockOverride,
+            criticalStock: p.criticalStockOverride,
+            counterMin: p.counterMinOverride,
             stock: stockById.get(p.id) ?? null,
+            stockState: stockStateById.get(p.id) ?? "ok",
             presentations: presentations.filter((x) => x.productId === p.id),
             imageUrl: p.imageUrl,
             netContent: p.netContent === null ? null : String(p.netContent),
             netContentUnit: p.netContentUnit,
+            igvAffectation: p.igvAffectation,
             isActive: p.isActive,
           }))}
         />
@@ -187,13 +194,7 @@ async function ProductsContent({ filters }: { filters: Filters }) {
 export default async function AdminProductsPage({
   searchParams,
 }: PageProps<"/admin/products">) {
-  const params = await searchParams;
-  const filters: Filters = {
-    q: paramText(params.q),
-    // ?category= is the old name, kept for links made before.
-    categoryId: parseId(params.categoria ?? params.category),
-    status: parseStatus(params.estado),
-  };
+  const filters = parseProductFilters(await searchParams);
 
   return (
     <Suspense fallback={<PageSkeleton />}>
