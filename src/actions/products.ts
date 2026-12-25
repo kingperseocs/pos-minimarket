@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createProductUseCase } from "@/application/use-cases/products/create-product";
+import { recordProductCreatedUseCase } from "@/application/use-cases/products/record-product-created";
 import { quickCreateProductUseCase } from "@/application/use-cases/products/quick-create-product";
 import { listActiveCategoriesUseCase } from "@/application/use-cases/categories/list-categories";
 import {
@@ -15,6 +16,7 @@ import { updateStockLevelsUseCase } from "@/application/use-cases/inventory/upda
 import { idSchema } from "@/application/validation/id";
 import { requirePermission } from "@/infrastructure/auth/guards";
 import {
+  auditRepository,
   categoryRepository,
   presentationRepository,
   productRepository,
@@ -26,10 +28,12 @@ import { revalidateCatalogViews } from "./revalidate";
 // The admin panel (the admin role has every permission).
 const requireAdmin = () => requirePermission("manage");
 
+const auditDeps = { products: productRepository, audit: auditRepository };
+
 export async function createProduct(input: unknown) {
   return runAction(async () => {
-    await requireAdmin();
-    await createProductUseCase(
+    const actor = await requireAdmin();
+    const id = await createProductUseCase(
       {
         products: productRepository,
         categories: categoryRepository,
@@ -37,6 +41,7 @@ export async function createProduct(input: unknown) {
       },
       input,
     );
+    await recordProductCreatedUseCase(auditDeps, id, { actorId: actor.id });
 
     revalidateCatalogViews();
   });
@@ -47,7 +52,7 @@ export async function createProduct(input: unknown) {
 // price, photo). The admin completes the rest later from Productos.
 export async function quickCreateProduct(input: unknown) {
   return runDataAction(async () => {
-    await requirePermission("stock");
+    const actor = await requirePermission("stock");
     const result = await quickCreateProductUseCase(
       {
         products: productRepository,
@@ -56,6 +61,7 @@ export async function quickCreateProduct(input: unknown) {
       },
       input,
     );
+    await recordProductCreatedUseCase(auditDeps, result.id, { actorId: actor.id });
     revalidateCatalogViews();
     return result;
   });

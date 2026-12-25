@@ -120,6 +120,7 @@ export type AuditEventType =
   | "sold_expired"
   | "worker_discount_line_changed"
   | "stock_adjusted"
+  | "product_created"
   | "attendance_clock_in"
   | "attendance_clock_in_blocked"
   | "attendance_clock_in_outside_window"
@@ -174,6 +175,7 @@ export const AUDIT_EVENT_LABELS: Record<AuditEventType, string> = {
   sold_expired: "Vendido de un lote vencido",
   worker_discount_line_changed: "Descuento cambiado en un producto",
   stock_adjusted: "Ajuste de stock por conteo",
+  product_created: "Producto creado",
   attendance_clock_in: "Marcó entrada",
   attendance_clock_in_blocked: "Intentó marcar entrada fuera de horario",
   attendance_clock_in_outside_window: "Marcó entrada sin conexión fuera de horario",

@@ -199,21 +199,31 @@ export class DrizzleReceivingRepository implements ReceivingRepository {
   async createReception(data: NewReception) {
     return db.transaction(async (tx) => {
       const warehouseId = await requireLocation(tx, "warehouse");
-      const now = new Date();
 
       const [receipt] = await tx
         .insert(goodsReceipts)
         .values({
+          ...(data.uuid ? { uuid: data.uuid } : {}),
           supplierId: data.supplierId,
           locationId: warehouseId,
           total: null,
           note: data.note,
           createdBy: data.actorId,
-          receivedAt: now,
+          receivedAt: data.receivedAt,
           invoiceStatus: "pending",
           invoicePhotoUrl: data.invoicePhotoUrl,
         })
+        // Two sends of the same reception at once: the second waits here and
+        // then finds it done.
+        .onConflictDoNothing({ target: goodsReceipts.uuid })
         .returning({ id: goodsReceipts.id, uuid: goodsReceipts.uuid });
+      if (!receipt) {
+        const [existing] = await tx
+          .select({ id: goodsReceipts.id })
+          .from(goodsReceipts)
+          .where(eq(goodsReceipts.uuid, data.uuid!));
+        return { id: existing.id, duplicate: true };
+      }
 
       // Until the invoice says otherwise, what was counted is what is billed.
       await tx.insert(goodsReceiptItems).values(
@@ -246,7 +256,7 @@ export class DrizzleReceivingRepository implements ReceivingRepository {
           unitCost: null,
           note: "Recepción sin factura",
           actorId: data.actorId,
-          occurredAt: now,
+          occurredAt: data.receivedAt,
         });
         for (const line of lines) {
           if (line.expiresAt && line.receivedUnits > 0) {
@@ -255,12 +265,21 @@ export class DrizzleReceivingRepository implements ReceivingRepository {
         }
         await tx
           .update(products)
-          .set({ trackStock: true, updatedAt: now })
+          .set({ trackStock: true, updatedAt: new Date() })
           .where(eq(products.id, productId));
       }
 
-      return { id: receipt.id };
+      return { id: receipt.id, duplicate: false };
     });
+  }
+
+  async findReceiptIdByUuid(uuid: string) {
+    const [row] = await db
+      .select({ id: goodsReceipts.id })
+      .from(goodsReceipts)
+      .where(eq(goodsReceipts.uuid, uuid))
+      .limit(1);
+    return row?.id ?? null;
   }
 
   async findReceiptForInvoice(id: number) {

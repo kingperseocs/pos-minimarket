@@ -35,10 +35,10 @@ import {
 } from "@/domain/services/transfer-notices";
 import { can } from "@/domain/entities/user";
 import { requirePermission } from "@/infrastructure/auth/guards";
-import { receptionGapsNotice, receptionNotice } from "@/domain/services/reception-notices";
+import { receptionGapsNotice } from "@/domain/services/reception-notices";
 import { notifyStockChangesLater, sendNoticeLater } from "@/infrastructure/notifications";
 import { broadcastChangeLater } from "@/infrastructure/realtime/broadcast";
-import { INVENTORY_TOPIC, TRANSFERS_TOPIC } from "@/lib/realtime-topics";
+import { TRANSFERS_TOPIC } from "@/lib/realtime-topics";
 import {
   auditRepository,
   dailyCountRepository,
@@ -49,6 +49,7 @@ import {
   supplierRepository,
 } from "@/infrastructure/repositories";
 import { runAction, runDataAction } from "./action-result";
+import { notifyReceptionLater, revalidateStockViews } from "./stock-effects";
 
 // Counting/adjusting is the admin's; receiving and transfers are open to
 // the warehouse keeper too (the admin has every permission).
@@ -76,18 +77,6 @@ export async function countStock(input: unknown) {
   });
 }
 
-// Stock moved: inventory, products (stock and average cost), the till's
-// catalog and the dashboard steps all change, and Telegram hears about what
-// started running out.
-function revalidateStockViews() {
-  revalidatePath("/admin", "layout");
-  revalidatePath("/almacen", "layout");
-  revalidatePath("/pos");
-  notifyStockChangesLater();
-  // Screens open on other devices (the admin's laptop) refresh in ~1 s.
-  broadcastChangeLater(INVENTORY_TOPIC);
-}
-
 // The admin's one-step receipt: what arrived and its invoice together.
 export async function receiveGoods(input: unknown) {
   return runDataAction(async () => {
@@ -107,14 +96,6 @@ export async function receiveGoods(input: unknown) {
     revalidatePath("/admin/audit");
     notifyReceptionLater(result.id);
     return result;
-  });
-}
-
-// 📦 what arrived, to the group's Recepciones topic.
-function notifyReceptionLater(receiptId: number) {
-  sendNoticeLater("receptions", async () => {
-    const receipt = await receivingRepository.findReceiptForInvoice(receiptId);
-    return receipt ? receptionNotice(receipt) : null;
   });
 }
 

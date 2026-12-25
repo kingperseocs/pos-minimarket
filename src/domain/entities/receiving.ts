@@ -85,6 +85,10 @@ export interface NewReception {
   invoicePhotoUrl: string | null;
   lines: ReceptionLine[];
   actorId: number;
+  // When it was counted: before now if the phone had no connection.
+  receivedAt: Date;
+  // Chosen by the phone app, so sending it again can't enter it twice.
+  uuid?: string;
 }
 
 // A received line as the admin sees it when typing the invoice.

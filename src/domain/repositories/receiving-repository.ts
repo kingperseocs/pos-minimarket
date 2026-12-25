@@ -38,7 +38,10 @@ export interface ReceivingRepository {
   createReceipt(data: NewGoodsReceipt): Promise<{ id: number }>;
   // Step 1 by the Almacén: what arrived goes into stock (and its lots) now,
   // without cost; the receipt waits for its invoice.
-  createReception(data: NewReception): Promise<{ id: number }>;
+  // With a uuid already entered, changes nothing and answers that receipt
+  // with `duplicate`.
+  createReception(data: NewReception): Promise<{ id: number; duplicate: boolean }>;
+  findReceiptIdByUuid(uuid: string): Promise<number | null>;
   findReceiptForInvoice(id: number): Promise<ReceiptForInvoice | null>;
   // The invoice photo, added or replaced while the invoice is pending.
   // False when the receipt doesn't exist or its invoice is registered.

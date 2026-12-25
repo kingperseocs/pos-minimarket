@@ -5,6 +5,7 @@ import type { PresentationRepository } from "@/domain/repositories/presentation-
 import type { ProductRepository } from "@/domain/repositories/product-repository";
 import type { ReceivingRepository } from "@/domain/repositories/receiving-repository";
 import { receptionSchema } from "@/application/validation/receiving";
+import { trustedPhoneTime } from "@/domain/services/phone-time";
 
 // Step 1 of a receipt, by the Almacén while the supplier unloads: what
 // arrived, counted, goes into stock now; prices and payment terms come with
@@ -19,7 +20,15 @@ export async function receiveShipmentUseCase(
   input: unknown,
   actorId: number,
   now = new Date(),
-) {
+  // Counted on the phone app, maybe a while ago without connection.
+  fromPhone?: { uuid: string; countedAt: Date },
+): Promise<{ id: number; duplicate: boolean }> {
+  if (fromPhone) {
+    // Already entered and the answer got lost: nothing to check again, the
+    // catalog may have changed since.
+    const existing = await deps.receiving.findReceiptIdByUuid(fromPhone.uuid);
+    if (existing !== null) return { id: existing, duplicate: true };
+  }
   const data = receptionSchema.parse(input);
 
   if (data.supplierId === null) {
@@ -64,7 +73,10 @@ export async function receiveShipmentUseCase(
     invoicePhotoUrl: data.invoicePhotoUrl,
     lines,
     actorId,
+    receivedAt: fromPhone ? trustedPhoneTime(fromPhone.countedAt, now) : now,
+    uuid: fromPhone?.uuid,
   });
+  if (result.duplicate) return result;
   await deps.audit.record({
     type: "goods_received",
     actorId,
@@ -75,6 +87,9 @@ export async function receiveShipmentUseCase(
       units: lines.reduce((sum, line) => sum + line.receivedUnits, 0),
       scanned: lines.filter((line) => line.captureSource === "scan").length,
       invoicePhoto: data.invoicePhotoUrl !== null,
+      ...(fromPhone
+        ? { client: "App móvil", deviceAt: fromPhone.countedAt.toISOString() }
+        : {}),
     },
     occurredAt: now,
   });

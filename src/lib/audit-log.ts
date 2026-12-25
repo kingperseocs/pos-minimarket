@@ -70,6 +70,7 @@ const EVENT_MODULES: Record<AuditEventType, AuditModule> = {
   worker_discount_line_changed: "caja",
   shift_opened_off_schedule: "caja",
   stock_adjusted: "inventario",
+  product_created: "inventario",
   receipt_paid: "inventario",
   receipt_unpaid: "inventario",
   goods_received: "inventario",
@@ -139,12 +140,17 @@ const FIELD_LABELS: Record<string, string> = {
   badgePhotoKey: "Foto del fotocheck",
   status: "Estado",
   username: "Usuario",
+  client: "Desde",
   role: "Rol",
   maxDiscountedUnitsPerDay: "Productos con descuento por día",
   pointsPerSol: "Puntos por cada S/ 1",
   redeemPointsPerSol: "Puntos que valen S/ 1 de descuento",
   minRedeemPoints: "Mínimo de puntos para canjear",
   birthdayGiftMaxAmount: "Tope del regalo de cumpleaños",
+  barcode: "Código de barras",
+  categoryName: "Categoría",
+  priceSale: "Precio de venta",
+  priceCost: "Precio de compra",
   percent: "Porcentaje",
   action: "Acción",
   month: "Mes",
@@ -203,7 +209,13 @@ const FIELD_LABELS: Record<string, string> = {
   after: "Después",
 };
 
-const MONEY_FIELDS = new Set(["amount", "total", "birthdayGiftMaxAmount"]);
+const MONEY_FIELDS = new Set([
+  "amount",
+  "total",
+  "birthdayGiftMaxAmount",
+  "priceSale",
+  "priceCost",
+]);
 const CHANNELS: Record<string, string> = {
   online: "En caja",
   offline: "En caja, sin internet",
@@ -484,6 +496,15 @@ export function auditEventDescription(event: {
     case "receipt_paid":
     case "receipt_unpaid":
       return receiptPaymentDetail(payload);
+    case "product_created":
+      // "Chocolate Sublime · S/ 2.50 · Chocolates".
+      return [
+        payload.name ? String(payload.name) : null,
+        typeof payload.priceSale === "number" ? formatSoles(payload.priceSale) : null,
+        payload.categoryName ? String(payload.categoryName) : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
     case "goods_received":
       return goodsReceivedDetail(payload);
     case "receipt_invoiced":
