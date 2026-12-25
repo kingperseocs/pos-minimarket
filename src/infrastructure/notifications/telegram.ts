@@ -13,7 +13,13 @@ const API = "https://api.telegram.org";
 // Telegram refuses messages longer than this.
 const MAX_LENGTH = 4096;
 
+// The off switch: TELEGRAM_ENABLED=false stops every message and keeps the
+// credentials. Unset means on.
+export const isTelegramEnabled = () =>
+  process.env.TELEGRAM_ENABLED?.trim().toLowerCase() !== "false";
+
 const credentials = () => {
+  if (!isTelegramEnabled()) return null;
   const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
   const chatId = process.env.TELEGRAM_CHAT_ID?.trim();
   return token && chatId ? { token, chatId } : null;

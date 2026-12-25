@@ -43,7 +43,7 @@ const STEPS: { title: string; body: string; href?: Route; link?: string }[] = [
   },
   {
     title: "7. Traslado a Corpac-Hco",
-    body: "Pasa los paquetes de Almacén-Home a Corpac-Hco; la caja cuenta lo que llegó y lo confirma; recién ahí se vende. Si falta algo, te avisa por Telegram. Los colores te avisan cuándo trasladar y cuándo pedir.",
+    body: "Pasa los paquetes de Almacén-Home a Corpac-Hco; la caja cuenta lo que llegó y lo confirma; recién ahí se vende. Si falta algo, queda registrado para que lo resuelvas. Los colores te avisan cuándo trasladar y cuándo pedir.",
     href: "/admin/inventory/traslados/nuevo",
     link: "Trasladar",
   },

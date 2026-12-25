@@ -1,4 +1,4 @@
-import { CheckCircle2Icon, CircleAlertIcon } from "lucide-react";
+import { BellOffIcon, CheckCircle2Icon, CircleAlertIcon } from "lucide-react";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/admin/page-header";
 import { NotificationActions } from "@/components/admin/notifications/notification-actions";
@@ -9,6 +9,7 @@ import { NOTICE_TOPICS, type NoticeTopic } from "@/domain/repositories/notificat
 import {
   TelegramError,
   TOPICS,
+  isTelegramEnabled,
   telegramChannel,
   telegramChatInfo,
   type TelegramChatInfo,
@@ -28,6 +29,20 @@ const RULES = [
 ];
 
 async function Status() {
+  if (!isTelegramEnabled()) {
+    return (
+      <div className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+        <BellOffIcon className="mt-0.5 size-5 shrink-0" aria-hidden />
+        <div>
+          <p className="font-medium">Notificaciones desactivadas</p>
+          <p>
+            No se envía ningún aviso a Telegram. Para reactivarlos, cambia <code>TELEGRAM_ENABLED</code> a{" "}
+            <code>true</code> en las variables de entorno y vuelve a desplegar.
+          </p>
+        </div>
+      </div>
+    );
+  }
   if (!telegramChannel.isConfigured()) {
     return (
       <div className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">

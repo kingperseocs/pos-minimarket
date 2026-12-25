@@ -66,7 +66,7 @@ export function ResolveTransferShortageDialog({
         setError(result.error);
         return;
       }
-      toast.success("Faltante resuelto", { description: "Quedó en el registro de actividad y en Telegram." });
+      toast.success("Faltante resuelto", { description: "Quedó en el registro de actividad." });
       setOpen(false);
     });
   }
