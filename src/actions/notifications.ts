@@ -10,6 +10,7 @@ import { notificationDeps } from "@/infrastructure/notifications";
 import { NOTICE_TOPICS, type NoticeTopic } from "@/domain/repositories/notification-repository";
 import {
   createTelegramTopics,
+  isTelegramEnabled,
   sendTopicTest,
   telegramChannel,
   telegramChatInfo,
@@ -18,6 +19,9 @@ import { loadTopicIds, saveTopicIds } from "@/infrastructure/notifications/topic
 import { runAction, runDataAction } from "./action-result";
 
 function ensureConfigured() {
+  if (!isTelegramEnabled()) {
+    throw new ValidationError("Las notificaciones de Telegram están desactivadas");
+  }
   if (!telegramChannel.isConfigured()) {
     throw new ValidationError("Falta configurar TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID");
   }

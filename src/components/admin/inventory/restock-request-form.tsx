@@ -242,7 +242,7 @@ export function RestockRequestForm({
         return;
       }
       toast.success(`Pedido #${result.data.id} enviado a Almacén-Home`, {
-        description: "El almacenero ya lo ve en Trasladar y llegó el aviso a Telegram.",
+        description: "El almacenero ya lo ve en Trasladar.",
       });
       draft.clear();
       router.push(afterSubmitHref);
@@ -370,7 +370,7 @@ export function RestockRequestForm({
             <AlertDialogTitle>¿Enviar el pedido a Almacén-Home?</AlertDialogTitle>
             <AlertDialogDescription>
               {summary.length} {summary.length === 1 ? "producto" : "productos"} para {toName}. El
-              almacenero lo verá en Trasladar y le llegará el aviso a Telegram.
+              almacenero lo verá en Trasladar.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <ul className="max-h-60 overflow-y-auto rounded-lg border text-sm">

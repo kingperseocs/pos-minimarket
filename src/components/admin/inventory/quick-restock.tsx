@@ -32,7 +32,7 @@ export function blockText(item: RestockItem) {
 
 // From the alert straight to the Almacén: what is running out at Corpac-Hco,
 // ticked with its suggested quantity, and one button that sends the request
-// (the warehouse keeper sees it and Telegram hears it). No form to fill.
+// (the warehouse keeper sees it). No form to fill.
 export function QuickRestock({
   data,
   max = 30,
@@ -93,7 +93,7 @@ export function QuickRestock({
         return;
       }
       toast.success(`Pedido #${result.data.id} enviado a Almacén-Home`, {
-        description: "El almacenero ya lo ve en Trasladar y llegó el aviso a Telegram.",
+        description: "El almacenero ya lo ve en Trasladar.",
       });
       onDone?.();
       router.refresh();

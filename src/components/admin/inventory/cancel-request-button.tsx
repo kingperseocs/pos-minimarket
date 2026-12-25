@@ -43,7 +43,7 @@ export function CancelRequestButton({ id }: { id: number }) {
           <AlertDialogHeader>
             <AlertDialogTitle>¿Cancelar el pedido #{id}?</AlertDialogTitle>
             <AlertDialogDescription>
-              Almacén-Home ya no lo preparará. Le llega el aviso por Telegram.
+              Almacén-Home ya no lo preparará.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
